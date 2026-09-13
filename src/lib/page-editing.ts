@@ -82,6 +82,8 @@ export function changeSelectedTemplate(
   return updateSelectedContent(customPages, pages, (page) => {
     if (page?.type === template) return page
     switch (template) {
+      case "handwriting-index":
+        return { type: template }
       case "title":
         return { type: template, title: "", subtitle: "" }
       case "index":

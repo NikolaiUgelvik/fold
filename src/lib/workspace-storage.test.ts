@@ -31,7 +31,25 @@ test("draft recovery preserves the named notebook and its page customizations", 
   const storage = memoryStorage()
   const draft = {
     name: "Recovered journal",
-    settings: { ...initialSettings, pageAppearanceOverrides: { 3: { lineSpacing: 7 } } },
+    settings: {
+      ...initialSettings,
+      pageAppearanceOverrides: { 3: { lineSpacing: 7 } },
+      artwork: {
+        assets: {
+          logo: {
+            id: "logo",
+            name: "Logo.svg",
+            src: "data:image/svg+xml;base64,PHN2Zy8+",
+            width: 40,
+            height: 20,
+          },
+        },
+        global: [{ id: "shared", assetId: "logo", x: 5, y: 3, width: 20, height: 10, rotation: 0 }],
+        pages: {
+          3: [{ id: "local", assetId: "logo", x: 10, y: 20, width: 30, height: 15, rotation: 45 }],
+        },
+      },
+    },
   }
   assert.equal(writeWorkspace(draft, storage).ok, true)
   assert.deepEqual(readWorkspace(storage), { ok: true, value: draft })

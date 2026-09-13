@@ -1,10 +1,11 @@
-import { getPrintSides, type PrintPass } from "./imposition.ts"
+import { getPrintSides, type PrintPass, type SignaturePosition } from "./imposition.ts"
 import type { NotebookDocument } from "./notebook-document.ts"
 import type { Settings } from "./settings.ts"
 
 export interface PrintSheet {
   signature?: number
   sheet?: number
+  foldedSheets?: [SignaturePosition, SignaturePosition]
   side: "front" | "back" | "punch-guide"
   pages: number[]
   settings: Settings

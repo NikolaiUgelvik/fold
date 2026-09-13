@@ -1,4 +1,10 @@
-import { type Binding, type ImpositionSide, isFoldedBinding } from "./imposition.ts"
+import {
+  type Binding,
+  getFoldedSheetSides,
+  type ImpositionSide,
+  isFoldedBinding,
+  type SignatureSide,
+} from "./imposition.ts"
 import type { BindingEdge } from "./punch-holes.ts"
 
 export const materialPresets = {
@@ -80,10 +86,10 @@ export type PhysicalPreviewModel = {
   restingCounts: { left: number; right: number }
 }
 
-function groupSidesBySheet(sides: ImpositionSide[]) {
+function groupSidesBySheet(sides: SignatureSide[]) {
   const sheets = new Map<
     number,
-    Map<number, Partial<Record<ImpositionSide["side"], ImpositionSide>>>
+    Map<number, Partial<Record<ImpositionSide["side"], SignatureSide>>>
   >()
   for (const side of sides) {
     let signature = sheets.get(side.signature)
@@ -103,7 +109,7 @@ function groupSidesBySheet(sides: ImpositionSide[]) {
 
 function createFoldedUnits(sides: ImpositionSide[]) {
   const units: PhysicalPreviewUnit[] = []
-  for (const [signature, sheets] of groupSidesBySheet(sides)) {
+  for (const [signature, sheets] of groupSidesBySheet(sides.flatMap(getFoldedSheetSides))) {
     for (const [sheet, sidesBySheet] of sheets) {
       const surfaces = Object.values(sidesBySheet).flatMap((side) =>
         (side?.pages ?? []).map((logicalPage, position) => ({
@@ -117,7 +123,7 @@ function createFoldedUnits(sides: ImpositionSide[]) {
       units.push({ signature, sheet, surfaces })
     }
   }
-  return units
+  return units.sort((left, right) => left.signature - right.signature || left.sheet - right.sheet)
 }
 
 function createFoldedLeaves(units: PhysicalPreviewUnit[]) {
@@ -183,7 +189,7 @@ function createFoldedPlacement(units: PhysicalPreviewUnit[], pose: ReaderPose) {
 
 function createLeafUnits(sides: ImpositionSide[]) {
   const units: PhysicalPreviewUnit[] = []
-  for (const [signature, sheets] of groupSidesBySheet(sides)) {
+  for (const [signature, sheets] of groupSidesBySheet(sides.flatMap(getFoldedSheetSides))) {
     for (const [sheet, sidesBySheet] of sheets) {
       const front = sidesBySheet.front
       const back = sidesBySheet.back

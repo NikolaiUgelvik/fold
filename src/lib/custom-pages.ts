@@ -2,6 +2,7 @@ import type { SudokuDifficulty } from "./sudoku-difficulty.ts"
 
 export type CustomPage =
   | { type: "title"; title: string; subtitle: string }
+  | { type: "handwriting-index" }
   | { type: "index"; title: string; entries: string }
   | { type: "sudoku"; difficulty: SudokuDifficulty; boards: string[] }
 

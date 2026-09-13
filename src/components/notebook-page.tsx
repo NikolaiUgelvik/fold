@@ -374,7 +374,31 @@ export const PageSvg = memo(function PageSvg({
           strokeDasharray="1 1.5"
         />
       ))}
+      {surface.handwritingLines.map(({ x1, x2, y }) => (
+        <line
+          key={`${x1}-${y}`}
+          x1={x1}
+          x2={x2}
+          y1={y}
+          y2={y}
+          stroke="#908b82"
+          strokeWidth="0.25"
+        />
+      ))}
       <SudokuGrids boards={surface.sudokuBoards} />
+      <PageText runs={surface.textRuns.filter((run) => run.id !== "page-number")} />
+      {surface.images.map((image) => (
+        <image
+          key={`${image.global ? "global" : "page"}-${image.id}`}
+          href={image.asset.src}
+          x={image.x}
+          y={image.y}
+          width={image.width}
+          height={image.height}
+          preserveAspectRatio="none"
+          transform={`rotate(${image.rotation} ${image.x + image.width / 2} ${image.y + image.height / 2})`}
+        />
+      ))}
       {punchHoles.length > 0 && (
         <g fill="none" stroke="#30302c" strokeWidth="0.25">
           {punchHoles.map((hole) => (
@@ -387,7 +411,7 @@ export const PageSvg = memo(function PageSvg({
           ))}
         </g>
       )}
-      <PageText runs={surface.textRuns} />
+      <PageText runs={surface.textRuns.filter((run) => run.id === "page-number")} />
     </svg>
   )
 })

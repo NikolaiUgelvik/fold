@@ -12,8 +12,17 @@ export function getPageLayout(
   binding: Binding,
   orientation: Orientation,
   twoUp: boolean,
+  cutAndFold = false,
 ) {
   if (isFoldedBinding(binding)) {
+    if (cutAndFold) {
+      const paper = getOrientedPaperSize(paperId, "portrait")
+      return {
+        paper,
+        page: { width: paper.width / 2, height: paper.height / 2 },
+        layout: "four-up" as const,
+      }
+    }
     return {
       paper: getOrientedPaperSize(paperId, "landscape"),
       page: getFoldedPageSize(paperId),

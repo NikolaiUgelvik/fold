@@ -25,9 +25,9 @@ such as `3–16,21–24`, `all`, `odd`, and `even`, and includes Signature selec
 and a direct page jump. **Select multiple** exposes checkboxes for touch.
 Arrow keys navigate pages; Shift extends the selection and Space toggles a page.
 
-Style, Layout, and Content all act on the same selection. Mixed values display
+Style, Layout, and page templates act on the same selection. Mixed values display
 **Mixed**; changing a field applies only that property, preserving the other
-values on each page. Selecting all pages really changes every selected page.
+values on each page. Artwork instead targets the current page or every page.
 **Notebook defaults** instead changes inherited appearance while preserving
 page customizations. Each customized appearance field has its own **Reset**;
 resetting one field does not discard other customizations or content.
@@ -36,6 +36,12 @@ Choose **Cross grid (+)** under **Style → Pattern** for plus marks with
 independent horizontal/vertical stroke lengths, spacing, thickness, and color.
 Title, Index, and Sudoku templates replace the pattern and border, so those
 controls are hidden for selections containing these templates.
+
+Choose **Index page (handwriting)** under **Content → Template** for a ready-to-print
+index with blank entry and page-number columns, ruled at 9 mm spacing. There are
+no text fields to complete; write in the index after printing. Rows fit the page
+height and margins, and appear in flat, Physical, and print/PDF previews.
+The existing **Index page** template remains available for typed entries.
 
 Choose **Sudoku** under **Content → Template** to generate 1–6 puzzles per
 selected page. **Generate unique puzzles per page** gives pages different
@@ -47,6 +53,29 @@ Difficulty is saved per page: **Easy** uses single-candidate cells, **Medium**
 also needs hidden singles, and **Hard** needs techniques beyond singles.
 Changing difficulty replaces each selected page's puzzles while retaining its
 own board count. Existing saved puzzles remain unchanged until edited.
+
+Import SVG, PNG, JPEG, or WebP images under **Content → Artwork**. Each image is
+one placed object; imported SVG paths are not individually editable. Artwork is
+independent per page by default. **Move to shared artwork on every page** makes
+an image global; editing or deleting that shared image affects every page.
+Importing artwork while editing **Notebook defaults** creates shared artwork.
+Page-specific images appear in front of shared images, with ordering controls
+within each group.
+
+Select an image in the list or flat preview. Drag it to move, drag its corner to
+resize, or enter exact position, size, and clockwise rotation. Positions are in
+millimetres from the content area's top-left corner, including the gutter.
+The entire rotated image stays inside the margins. Smaller paper or tighter
+margins automatically fit artwork without changing its stored placement.
+Aspect-ratio locking applies to numeric and pointer resizing. Arrow keys move
+selected artwork or resize its handle by 1 mm (Shift: 10 mm); Escape cancels a
+drag. A completed drag is one undo action.
+
+Artwork appears in page previews, Physical Design Preview, and print/PDF output,
+but not separate punch guides. Uploaded assets are stored locally with the
+notebook and reused by its placements. Large image collections or many saved
+copies can exhaust browser storage; a save warning means you must keep the tab
+open to avoid losing unsaved changes.
 
 Use **Page**, **Spread**, or **Physical** to inspect the notebook. **Fit**
 resets the flat preview zoom. Binding, paper, and punch guides are under
@@ -72,17 +101,50 @@ the browser; choose a printer or **Save as PDF** there. Use actual size / 100%
 and disable browser headers and footers.
 
 For automatic duplex, choose **All sides** and short-edge flipping, except for
-full-sheet portrait Japanese stab pages, which use long-edge flipping.
+**Cut in half, then fold** and full-sheet portrait Japanese stab pages, which
+use long-edge flipping.
 For manual duplex, print **Fronts only** single-sided, reload the stack without
 reordering it, then print the backs. Choose **Backs · reversed order** if the
 last front sheet is on top; otherwise choose **Backs · same order**.
 Test one sheet to establish your printer's feed orientation.
 
+For Japanese stab binding, stack full sheets in page order before sewing the
+four-hole pattern. If two-up printing is enabled, cut each sheet in half first.
+
 Separate punch guides are excluded by default. Append one explicitly to
 **All sides**, or print it independently with **Punch guide only**.
 
-For Japanese stab binding, stack full sheets in page order before sewing the
-four-hole pattern. If two-up printing is enabled, cut each sheet in half first.
+### Smaller notebooks from larger sheets
+
+Under **Notebook setup → Paper**, enable **Cut in half, then fold** for Coptic
+or saddle-stitch binding. A4 makes A6 pages; A3 makes A5, A5 makes A7, and the
+other paper presets also support quarter-sheet pages.
+
+Print double-sided at 100%, flipping on the **long edge**. The layout uses
+**cut-and-stack ordering across the whole notebook**, not alternating halves
+within each printer sheet:
+
+1. Stack all notebook printer sheets in order, **fronts facing up, printer
+   sheet 1 on top**. Keep any separate punch guide out of this stack.
+2. Cut the ordered stack across the **dashed horizontal line**.
+3. Place the **upper-half pile on top of the lower-half pile**, without turning
+   over or reversing either pile.
+4. Split the combined stack from the top into Signatures of
+   **2 × Printer sheets each** halves.
+5. Fold each half along its vertical middle and nest each group in stack order
+   (outermost Folded Sheet first), then assemble the Signatures in order.
+
+No interleaving is needed, including with an odd number of Signatures. A printer
+sheet can contain halves from different Signatures; Print / PDF shows each
+half's Signature and Folded Sheet separately. This changes the layout of newly
+printed output, so do not mix sheets from older exports with new ones.
+
+Each full printer sheet produces two Folded Sheets and eight page sides.
+**Printer sheets each** determines Signature size: for example, 3 means
+6 Folded Sheets and 24 pages per Signature. The optional **Vertical fold line**
+can be disabled without removing the cutting line. Finished dimensions use exact
+sheet divisions: A4 produces 105 × 148.5 mm pages, slightly taller than nominal
+105 × 148 mm A6; no trimming is imposed.
 
 ## Trademark notice
 

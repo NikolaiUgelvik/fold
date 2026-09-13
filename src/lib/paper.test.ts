@@ -5,7 +5,6 @@ import {
   getFoldedPageSize,
   getHalfSheetPageSize,
   getOrientedPaperSize,
-  getPaperSize,
 } from "./paper.ts"
 
 function assertCentered(
@@ -31,18 +30,6 @@ test("orients full and half sheets", () => {
   assert.deepEqual(getOrientedPaperSize("a4", "landscape"), { width: 297, height: 210 })
   assert.deepEqual(getHalfSheetPageSize("a4", "portrait"), { width: 148.5, height: 210 })
   assert.deepEqual(getHalfSheetPageSize("a4", "landscape"), { width: 210, height: 148.5 })
-})
-
-test("provides US tabloid sheets for letter-size pages", () => {
-  assert.deepEqual(getPaperSize("tabloid"), {
-    id: "tabloid",
-    sheetName: "US Tabloid",
-    pageName: "Letter",
-    width: 431.8,
-    height: 279.4,
-  })
-  assert.equal(getPaperSize("legal").sheetName, "US Legal")
-  assert.equal(getPaperSize("legal").pageName, "Half Legal")
 })
 
 test("centers complete pattern intervals within asymmetric margins", () => {

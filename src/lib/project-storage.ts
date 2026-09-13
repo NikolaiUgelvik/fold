@@ -1,3 +1,4 @@
+import { normalizeArtwork } from "./artwork.ts"
 import type { CustomPage } from "./custom-pages.ts"
 import type { Binding } from "./imposition.ts"
 import { type Orientation, type PaperId, paperSizes } from "./paper.ts"
@@ -157,6 +158,8 @@ function normalizeSudokuPage(boards: unknown, difficulty: unknown): CustomPage |
 function normalizeCustomPage(value: Record<string, unknown>): CustomPage | null {
   const { type, title, subtitle, entries, boards, difficulty } = value
   switch (type) {
+    case "handwriting-index":
+      return { type }
     case "title":
       return typeof title === "string" && typeof subtitle === "string"
         ? { type, title, subtitle }
@@ -257,6 +260,7 @@ export function normalizeStoredSettings(raw: unknown): Settings | null {
   return {
     ...normalizePageAppearance(raw),
     binding: strictEnum<Binding>(raw.binding, bindingValues) ?? initialSettings.binding,
+    cutAndFold: strictBoolean(raw.cutAndFold) ?? initialSettings.cutAndFold,
     yotsumeOrientation:
       strictEnum<Orientation>(raw.yotsumeOrientation, orientationValues) ??
       initialSettings.yotsumeOrientation,
@@ -277,6 +281,7 @@ export function normalizeStoredSettings(raw: unknown): Settings | null {
     firstPage: strictNumber(raw.firstPage) ?? initialSettings.firstPage,
     customPages: normalizeCustomPages(raw.customPages),
     pageAppearanceOverrides: normalizePageAppearanceOverrides(raw.pageAppearanceOverrides),
+    artwork: normalizeArtwork(raw.artwork),
   }
 }
 

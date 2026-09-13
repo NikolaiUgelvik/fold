@@ -8,6 +8,8 @@ import {
   updateSelectedContent,
 } from "./page-editing.ts"
 import { parsePageSelection } from "./page-selection.ts"
+import { createPageSurface } from "./page-surface.ts"
+import { createPhysicalPreviewModel } from "./physical-preview.ts"
 import { createPrintPlan } from "./print-plan.ts"
 import { initialSettings, resolvePageAppearance, type Settings } from "./settings.ts"
 
@@ -121,4 +123,62 @@ test("print plan includes all Signatures, preserves reversed backs and appends g
     createPrintPlan(document, settings, "guide", false).map((side) => side.side),
     ["punch-guide"],
   )
+})
+
+test("cut-and-fold duplex sheets assemble into consecutive leaves across Signatures", () => {
+  const settings: Settings = { ...initialSettings, cutAndFold: true, signatures: 2, sheets: 2 }
+  const document = createNotebookDocument(settings)
+  assert.equal(document.pageName, "A6")
+  assert.deepEqual(document.pageLayout, {
+    paper: { width: 210, height: 297 },
+    page: { width: 105, height: 148.5 },
+    layout: "four-up",
+  })
+  const fronts = createPrintPlan(document, settings, "fronts", false)
+  const backs = createPrintPlan(document, settings, "backs", false)
+  // Long-edge portrait duplex mirrors columns, not rows.
+  const leaves = fronts
+    .flatMap((front, sheet) =>
+      front.pages.map((page, position) =>
+        [page, backs[sheet].pages[position ^ 1]].sort((a, b) => a - b),
+      ),
+    )
+    .sort((a, b) => a[0] - b[0])
+  assert.deepEqual(
+    leaves,
+    Array.from({ length: 16 }, (_, i) => [i * 2 + 1, i * 2 + 2]),
+  )
+  const physical = createPhysicalPreviewModel({
+    binding: settings.binding,
+    bindingEdge: settings.bindingEdge,
+    sides: document.sides,
+    totalPages: document.totalPages,
+    pageSize: document.pageSize,
+    logicalPage: 18,
+    materialPreset: "everyday",
+    opening: 1,
+  })
+  assert.deepEqual(
+    physical.foldedLeaves.map((leaf) => leaf.pages),
+    leaves,
+  )
+  assert.equal(physical.units.length, 8)
+  assert.deepEqual(physical.readerPose?.pages, [18, 19])
+  assert.deepEqual(createPageSurface(settings, 1, [], false).metrics.pageSize, {
+    width: 105,
+    height: 148.5,
+  })
+})
+
+test("cut-and-fold punch placement targets folded halves rather than whole printer sheets", () => {
+  const settings: Settings = {
+    ...initialSettings,
+    cutAndFold: true,
+    signatures: 2,
+    sheets: 2,
+    punchHolePlacement: "signature-front",
+  }
+  assert.deepEqual([...createNotebookDocument(settings).punchHolePages], [16, 1, 32, 17])
+  const back = createNotebookDocument({ ...settings, punchHolePlacement: "signature-back" })
+  assert.deepEqual([...back.punchHolePages], [8, 9, 24, 25])
 })

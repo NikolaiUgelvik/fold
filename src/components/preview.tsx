@@ -1,6 +1,10 @@
 import { ArrowLeft, ArrowRight, Maximize, Minus, Plus } from "lucide-react"
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react"
 
+import {
+  EditableArtworkPage,
+  type EditableArtworkPageProps,
+} from "@/components/editable-artwork-page"
 import { PageSvg } from "@/components/notebook-page"
 import { Button } from "@/components/ui/button"
 import { isFoldedBinding } from "@/lib/imposition"
@@ -24,7 +28,14 @@ export type PreviewProps = {
   onCurrentPageChange: (page: number) => void
   previewPunchGuide: boolean
   onPreviewPunchGuideChange: (shown: boolean) => void
-}
+} & Pick<
+  EditableArtworkPageProps,
+  | "editingDefaults"
+  | "artworkSelection"
+  | "onArtworkSelectionChange"
+  | "artworkAspectRatioLocked"
+  | "onSettingsChange"
+>
 
 type PreviewMode = "page" | "spread" | "physical"
 
@@ -260,7 +271,9 @@ function PunchGuidePreview({
     <div
       role="img"
       aria-label={ariaLabel}
-      className={`grid h-full w-full overflow-hidden bg-paper ${layout === "stacked" ? "grid-rows-2 divide-y" : layout === "side-by-side" ? "grid-cols-2 divide-x" : "grid-cols-1"}`}
+      className={`print-sheet-preview grid h-full w-full overflow-hidden bg-paper ${layout === "stacked" ? "grid-rows-2 divide-y" : layout === "side-by-side" ? "grid-cols-2 divide-x" : "grid-cols-1"}`}
+      data-layout={layout}
+      data-divider={layout === "four-up" && punchGuide.settings.pageDivider ? "on" : "off"}
     >
       {punchGuide.pages.map((page) => (
         <div className="min-h-0 min-w-0 overflow-hidden" key={page}>
@@ -285,9 +298,24 @@ function FlatPreview({
   previewPunchGuide,
   mode,
   zoom,
+  editingDefaults,
+  artworkSelection,
+  onArtworkSelectionChange,
+  artworkAspectRatioLocked,
+  onSettingsChange,
 }: Pick<
   PreviewToolbarProps,
-  "settings" | "document" | "currentPage" | "previewPunchGuide" | "mode" | "zoom"
+  | "settings"
+  | "document"
+  | "currentPage"
+  | "previewPunchGuide"
+  | "mode"
+  | "zoom"
+  | "editingDefaults"
+  | "artworkSelection"
+  | "onArtworkSelectionChange"
+  | "artworkAspectRatioLocked"
+  | "onSettingsChange"
 >) {
   const { viewportRef, availableSize } = usePreviewViewport()
   const guide = createPunchGuideViewModel(document, previewPunchGuide)
@@ -324,7 +352,14 @@ function FlatPreview({
         ) : (
           pages.map((page) => (
             <div className="h-full min-w-0 flex-1" key={page}>
-              <PageSvg
+              <EditableArtworkPage
+                key={`${currentPage}:${editingDefaults}`}
+                interactive={page === currentPage}
+                editingDefaults={editingDefaults}
+                artworkSelection={artworkSelection}
+                onArtworkSelectionChange={onArtworkSelectionChange}
+                artworkAspectRatioLocked={artworkAspectRatioLocked}
+                onSettingsChange={onSettingsChange}
                 settings={settings}
                 punchHoleSets={document.punchHoleSets}
                 logicalPage={page}

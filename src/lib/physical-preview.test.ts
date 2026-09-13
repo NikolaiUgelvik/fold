@@ -274,3 +274,72 @@ test("maps the normalized opening into each Material Preset's valid range", () =
   assert.equal(resolveOpeningDegrees("yotsume", "everyday", 65), 12.75)
   assert.equal(resolveOpeningDegrees("coptic", "heavy-stock", 200), 145)
 })
+
+test("preserves nested Folded Sheet ownership and reader order across cut-and-stack printer sheets", () => {
+  const sides = createImposition({
+    binding: "coptic",
+    signatures: 3,
+    sheetsPerSignature: 3,
+    cutAndFold: true,
+  })
+  const fronts = sides.filter((side) => side.side === "front")
+  const backs = sides.filter((side) => side.side === "back")
+  const cutPile = [0, 2].flatMap((row) =>
+    fronts.map((front, index) => ({
+      front: front.pages.slice(row, row + 2),
+      back: backs[index].pages.slice(row, row + 2),
+    })),
+  )
+  const expectedLeaves = Array.from({ length: 36 }, (_, index) => ({
+    signature: Math.floor(index / 12) + 1,
+    sheet: Math.min(index % 12, 11 - (index % 12)) + 1,
+    pages: [index * 2 + 1, index * 2 + 2],
+  }))
+
+  for (const logicalPage of [1, 24, 26, 48, 50, 72]) {
+    const preview = createPhysicalPreviewModel({
+      binding: "coptic",
+      bindingEdge: "left",
+      sides,
+      totalPages: 72,
+      pageSize: { width: 105, height: 148.5 },
+      logicalPage,
+      materialPreset: "everyday",
+      opening: 65,
+    })
+    assert.equal(preview.units.length, 18)
+    for (const [index, unit] of preview.units.entries()) {
+      assert.equal(unit.signature, Math.floor(index / 6) + 1)
+      assert.equal(unit.sheet, (index % 6) + 1)
+      for (const side of ["front", "back"] as const) {
+        assert.deepEqual(
+          unit.surfaces
+            .filter((surface) => surface.side === side)
+            .sort((left, right) => left.position - right.position)
+            .map((surface) => surface.logicalPage),
+          cutPile[index][side],
+        )
+      }
+    }
+    assert.deepEqual(
+      preview.foldedLeaves.map(({ signature, sheet, pages }) => ({ signature, sheet, pages })),
+      expectedLeaves,
+    )
+    const selectedLeaf = expectedLeaves[Math.floor((logicalPage - 1) / 2)]
+    assert.equal(preview.selectedSurface.signature, selectedLeaf.signature)
+    assert.equal(preview.selectedSurface.sheet, selectedLeaf.sheet)
+    assert.equal(preview.selectedSurface.logicalPage, logicalPage)
+    const turnedLeaves = logicalPage === 1 ? 0 : logicalPage / 2
+    assert.deepEqual(
+      getFoldedStack(preview, "left").map((leaf) => leaf.pages),
+      expectedLeaves
+        .slice(0, turnedLeaves)
+        .toReversed()
+        .map((leaf) => leaf.pages),
+    )
+    assert.deepEqual(
+      getFoldedStack(preview, "right").map((leaf) => leaf.pages),
+      expectedLeaves.slice(turnedLeaves).map((leaf) => leaf.pages),
+    )
+  }
+})

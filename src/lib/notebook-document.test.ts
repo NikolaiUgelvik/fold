@@ -101,3 +101,25 @@ test("rebuilds construction values for a structural key change", () => {
   assert.notStrictEqual(changed.pageSize, original.pageSize)
   assert.notDeepEqual(changed.pageSize, original.pageSize)
 })
+
+test("places cut-and-stack punches on each Signature's outer front or innermost back", () => {
+  for (const { placement, expectedPages } of [
+    { placement: "signature-front", expectedPages: [1, 24, 25, 48, 49, 72] },
+    { placement: "signature-back", expectedPages: [12, 13, 36, 37, 60, 61] },
+  ] as const) {
+    const document = createNotebookDocument({
+      ...base,
+      binding: "coptic",
+      signatures: 3,
+      sheets: 3,
+      cutAndFold: true,
+      punchHolePlacement: placement,
+    })
+    assert.equal(document.totalPages, 72)
+    assert.equal(document.signatureCount, 3)
+    assert.deepEqual(
+      [...document.punchHolePages].sort((left, right) => left - right),
+      expectedPages,
+    )
+  }
+})

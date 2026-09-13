@@ -57,6 +57,8 @@ uniform int uIndexLineCount;
 uniform float uIndexLineStart;
 uniform float uIndexLineEnd;
 uniform vec3 uIndexLineColor;
+uniform sampler2D uHandwritingLines;
+uniform int uHandwritingLineCount;
 uniform vec3 uSudokuBoards[6];
 uniform int uSudokuBoardCount;
 uniform vec2 uSudokuLineWidths;
@@ -120,6 +122,18 @@ void main() {
     (1.0 - vUv.y) * uPageSize.y
   );
   vec4 painted = vec4(0.0);
+#ifdef PUNCH_GUIDES_ONLY
+  for (int index = 0; index < uPunchHoleCount; index += 1) {
+    vec4 bytes = texelFetch(uPunchHoles, ivec2(index, 0), 0);
+    vec2 center = vec2(decode16(bytes.rg), decode16(bytes.ba)) * uPageSize;
+    float ring = max(
+      0.0,
+      circleMask(length(point - center), uPunchHoleRadius + 0.125) -
+        circleMask(length(point - center), max(0.0, uPunchHoleRadius - 0.125))
+    );
+    over(painted, vec3(0.028), ring);
+  }
+#else
   float patternArea = insideRect(point, uPatternBounds);
 
   if (patternArea > 0.0 && uPattern == 1) {
@@ -194,23 +208,22 @@ void main() {
     over(painted, uBorderColor, lineMask(borderDistance, uBorderWidth));
   }
 
-  for (int index = 0; index < uPunchHoleCount; index += 1) {
-    vec4 bytes = texelFetch(uPunchHoles, ivec2(index, 0), 0);
-    vec2 center = vec2(decode16(bytes.rg), decode16(bytes.ba)) * uPageSize;
-    float ring = max(
-      0.0,
-      circleMask(length(point - center), uPunchHoleRadius + 0.125) -
-        circleMask(length(point - center), max(0.0, uPunchHoleRadius - 0.125))
-    );
-    over(painted, vec3(0.028), ring);
-  }
-
   for (int index = 0; index < uIndexLineCount; index += 1) {
     vec4 bytes = texelFetch(uIndexLines, ivec2(index, 0), 0);
     float y = decode16(bytes.rg) * uPageSize.y;
     float withinLine = step(uIndexLineStart, point.x) * step(point.x, uIndexLineEnd);
     float dash = step(mod(point.x - uIndexLineStart, 2.5), 1.0);
     over(painted, uIndexLineColor, lineMask(abs(point.y - y), 0.25) * withinLine * dash);
+  }
+
+  for (int index = 0; index < uHandwritingLineCount; index += 1) {
+    vec4 start = texelFetch(uHandwritingLines, ivec2(index * 2, 0), 0);
+    vec4 end = texelFetch(uHandwritingLines, ivec2(index * 2 + 1, 0), 0);
+    float x1 = decode16(start.rg) * uPageSize.x;
+    float x2 = decode16(end.rg) * uPageSize.x;
+    float y = decode16(start.ba) * uPageSize.y;
+    float withinLine = step(x1, point.x) * step(point.x, x2);
+    over(painted, uIndexLineColor, lineMask(abs(point.y - y), 0.25) * withinLine);
   }
 
   for (int index = 0; index < uSudokuBoardCount; index += 1) {
@@ -232,6 +245,7 @@ void main() {
       lineMask(thick, uSudokuLineWidths.y)
     ));
   }
+#endif
 
   outColor = painted;
 }
@@ -336,16 +350,6 @@ function createPageArtMaterial(surface: PageSurface, flipX: boolean, renderSide:
       },
       uBorderWidth: { value: borderWidth },
       uBorderColor: { value: new THREE.Color(appearance.borderColor) },
-      uPunchHoles: {
-        value: createCoordinateTexture(
-          surface.punchHoles.map((hole) => [
-            hole.x / metrics.pageSize.width,
-            hole.y / metrics.pageSize.height,
-          ]),
-        ),
-      },
-      uPunchHoleCount: { value: surface.punchHoles.length },
-      uPunchHoleRadius: { value: appearance.punchHoleDiameter / 2 },
       uIndexLines: {
         value: createCoordinateTexture(
           surface.indexLineYs.map((y) => [y / metrics.pageSize.height]),
@@ -355,6 +359,15 @@ function createPageArtMaterial(surface: PageSurface, flipX: boolean, renderSide:
       uIndexLineStart: { value: metrics.pageMargins.left + metrics.contentWidth * 0.58 },
       uIndexLineEnd: { value: metrics.pageSize.width - metrics.pageMargins.right - 10 },
       uIndexLineColor: { value: new THREE.Color("#908b82") },
+      uHandwritingLines: {
+        value: createCoordinateTexture(
+          surface.handwritingLines.flatMap(({ x1, x2, y }) => [
+            [x1 / metrics.pageSize.width, y / metrics.pageSize.height],
+            [x2 / metrics.pageSize.width],
+          ]),
+        ),
+      },
+      uHandwritingLineCount: { value: surface.handwritingLines.length },
       uSudokuBoards: {
         value: Array.from({ length: 6 }, (_, index) => {
           const board = surface.sudokuBoards[index]
@@ -364,6 +377,30 @@ function createPageArtMaterial(surface: PageSurface, flipX: boolean, renderSide:
       uSudokuBoardCount: { value: surface.sudokuBoards.length },
       uSudokuLineWidths: { value: new THREE.Vector2(SUDOKU_LINE_WIDTH, SUDOKU_BOX_WIDTH) },
       uSudokuColor: { value: new THREE.Color("#30302c") },
+    },
+  })
+}
+function createPunchGuideMaterial(surface: PageSurface, flipX: boolean, renderSide: THREE.Side) {
+  const { pageSize } = surface.metrics
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    defines: { PUNCH_GUIDES_ONLY: 1 },
+    vertexShader,
+    fragmentShader,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    side: renderSide,
+    uniforms: {
+      uPageSize: { value: new THREE.Vector2(pageSize.width, pageSize.height) },
+      uFlipX: { value: flipX ? 1 : 0 },
+      uPunchHoles: {
+        value: createCoordinateTexture(
+          surface.punchHoles.map((hole) => [hole.x / pageSize.width, hole.y / pageSize.height]),
+        ),
+      },
+      uPunchHoleCount: { value: surface.punchHoles.length },
+      uPunchHoleRadius: { value: surface.appearance.punchHoleDiameter / 2 },
     },
   })
 }
@@ -617,6 +654,60 @@ function createTextMesh(
   return text
 }
 
+function createImageMesh(
+  image: PageSurface["images"][number],
+  pageSize: PageMetrics["pageSize"],
+  millimetersToWorld: number,
+  flipX: boolean,
+  renderSide: THREE.Side,
+  texture: THREE.Texture,
+) {
+  const geometry = new THREE.PlaneGeometry(
+    image.width * millimetersToWorld,
+    image.height * millimetersToWorld,
+  )
+  if (flipX) {
+    const uvs = geometry.getAttribute("uv")
+    for (let index = 0; index < uvs.count; index += 1) {
+      uvs.setX(index, 1 - uvs.getX(index))
+    }
+  }
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({
+      map: texture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      side: renderSide,
+      toneMapped: false,
+    }),
+  )
+  const centerX = image.x + image.width / 2
+  mesh.name = `Artwork ${image.id}`
+  mesh.position.set(
+    ((flipX ? pageSize.width - centerX : centerX) - pageSize.width / 2) * millimetersToWorld,
+    (pageSize.height / 2 - image.y - image.height / 2) * millimetersToWorld,
+    renderSide === THREE.BackSide ? -0.0015 : 0.0015,
+  )
+  // Page coordinates run downwards; mirroring the back reverses the rotation too.
+  mesh.rotation.z = THREE.MathUtils.degToRad(image.rotation) * (flipX ? 1 : -1)
+  return mesh
+}
+
+function createPageArtLayer(
+  geometry: THREE.BufferGeometry,
+  material: THREE.Material,
+  renderSide: THREE.Side,
+  offset: number,
+  renderOrder: number,
+) {
+  const layer = new THREE.Mesh(geometry.clone(), material)
+  layer.position.z = renderSide === THREE.BackSide ? -offset : offset
+  layer.renderOrder = renderOrder
+  return layer
+}
+
 export function createPageArtGroup({
   surface,
   geometry,
@@ -625,6 +716,7 @@ export function createPageArtGroup({
   renderSide,
   atlas,
   includeText,
+  imageTextures,
 }: {
   surface: PageSurface
   geometry: THREE.BufferGeometry
@@ -633,15 +725,44 @@ export function createPageArtGroup({
   renderSide: THREE.Side
   atlas: TextRunAtlas
   includeText: boolean
+  imageTextures: ReadonlyMap<string, THREE.Texture>
 }) {
   const art = new THREE.Group()
-  const pageArt = new THREE.Mesh(
-    geometry.clone(),
-    createPageArtMaterial(surface, flipX, renderSide),
+  art.add(
+    createPageArtLayer(
+      geometry,
+      createPageArtMaterial(surface, flipX, renderSide),
+      renderSide,
+      0.0005,
+      2,
+    ),
   )
-  pageArt.position.z = renderSide === THREE.BackSide ? -0.0005 : 0.0005
-  pageArt.renderOrder = 2
-  art.add(pageArt)
+  for (const [index, image] of surface.images.entries()) {
+    const texture = imageTextures.get(image.asset.src)
+    if (!texture) continue
+    const mesh = createImageMesh(
+      image,
+      surface.metrics.pageSize,
+      millimetersToWorld,
+      flipX,
+      renderSide,
+      texture,
+    )
+    // Keep array order between content text (3) and punch guides (5).
+    mesh.renderOrder = 4 + index / (surface.images.length + 1)
+    art.add(mesh)
+  }
+  if (surface.punchHoles.length) {
+    art.add(
+      createPageArtLayer(
+        geometry,
+        createPunchGuideMaterial(surface, flipX, renderSide),
+        renderSide,
+        0.002,
+        5,
+      ),
+    )
+  }
 
   if (!includeText) return art
   let textMaterial: THREE.MeshBasicMaterial | undefined
@@ -656,16 +777,16 @@ export function createPageArtGroup({
       side: renderSide,
       toneMapped: false,
     })
-    art.add(
-      createTextMesh(
-        entry,
-        surface.metrics.pageSize,
-        millimetersToWorld,
-        flipX,
-        textMaterial,
-        renderSide,
-      ),
+    const text = createTextMesh(
+      entry,
+      surface.metrics.pageSize,
+      millimetersToWorld,
+      flipX,
+      textMaterial,
+      renderSide,
     )
+    if (run.id === "page-number") text.renderOrder = 6
+    art.add(text)
   }
   return art
 }

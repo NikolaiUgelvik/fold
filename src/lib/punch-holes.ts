@@ -1,4 +1,4 @@
-import type { ImpositionSide } from "./imposition.ts"
+import type { SignatureSide } from "./imposition.ts"
 
 export type BindingEdge = "left" | "right"
 export type PunchHolePlacement =
@@ -22,7 +22,7 @@ export interface HoleSet {
 
 export function showsPunchHoles(
   placement: PunchHolePlacement,
-  side: ImpositionSide,
+  side: SignatureSide,
   lastSheet: number,
 ) {
   return (

@@ -53,10 +53,21 @@ export function PrintDocument({
       {sides.map((side) => (
         <section
           className="print-side"
-          key={`${side.signature}-${side.sheet}-${side.side}`}
+          key={
+            side.side === "punch-guide"
+              ? "punch-guide"
+              : side.foldedSheets
+                ? `cut-${side.sheet}-${side.side}`
+                : `signature-${side.signature}-${side.sheet}-${side.side}`
+          }
           data-layout={layout}
+          data-divider={side.settings.pageDivider ? "on" : "off"}
           data-signature={side.signature}
           data-sheet={side.sheet}
+          data-upper-signature={side.foldedSheets?.[0].signature}
+          data-upper-sheet={side.foldedSheets?.[0].sheet}
+          data-lower-signature={side.foldedSheets?.[1].signature}
+          data-lower-sheet={side.foldedSheets?.[1].sheet}
           data-side={side.side}
           style={{ width: `${paper.width}mm`, height: `${paper.height}mm` }}
         >

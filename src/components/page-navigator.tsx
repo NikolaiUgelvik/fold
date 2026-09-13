@@ -14,6 +14,7 @@ import { SelectControl } from "@/components/form-controls"
 import { PageSvg } from "@/components/notebook-page"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { getFoldedSheetSides } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { pageRange, parsePageSelection } from "@/lib/page-selection"
 import { countPageAppearanceOverrides, resolvePageAppearance, type Settings } from "@/lib/settings"
@@ -46,6 +47,7 @@ const pageLabels: Record<Settings["pattern"] | Settings["customPages"][number]["
   slant: "Slant-line",
   blank: "Blank",
   title: "Title page",
+  "handwriting-index": "Index page (handwriting)",
   index: "Index",
   sudoku: "Sudoku",
 }
@@ -187,15 +189,17 @@ function PageSelectionTools(props: PageSelectionToolsProps) {
   const { document, onSelect } = props
   const signatures = useMemo(() => {
     const groups = new Map<number, Set<number>>()
-    for (const side of document.sides) {
+    for (const side of document.sides.flatMap(getFoldedSheetSides)) {
       const pages = groups.get(side.signature) ?? new Set<number>()
       for (const page of side.pages) pages.add(page)
       groups.set(side.signature, pages)
     }
-    return [...groups].map(([signature, pages]) => ({
-      signature,
-      pages: [...pages].sort((left, right) => left - right),
-    }))
+    return [...groups]
+      .sort(([left], [right]) => left - right)
+      .map(([signature, pages]) => ({
+        signature,
+        pages: [...pages].sort((left, right) => left - right),
+      }))
   }, [document.sides])
   const signatureOptions: Record<string, string> = { "": "Select a Signature…" }
   for (const { signature, pages } of signatures) {

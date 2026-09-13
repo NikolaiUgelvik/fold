@@ -21,9 +21,10 @@ function passInstructions(settings: Settings, pass: PrintPass) {
   switch (pass) {
     case "all": {
       const edge =
-        settings.binding === "yotsume" &&
-        !settings.yotsumeTwoUp &&
-        settings.yotsumeOrientation === "portrait"
+        (settings.binding !== "yotsume" && settings.cutAndFold) ||
+        (settings.binding === "yotsume" &&
+          !settings.yotsumeTwoUp &&
+          settings.yotsumeOrientation === "portrait")
           ? "long"
           : "short"
       return `For a printer, enable double-sided printing and flip on the ${edge} edge. For a PDF, choose Save as PDF in the browser dialog; duplex is a setting for printing that PDF later.`
@@ -43,7 +44,9 @@ function PrintGuidance({ settings, pass }: { settings: Settings; pass: PrintPass
       ? settings.yotsumeTwoUp
         ? "Cut each sheet in half, then stack the leaves in page order before sewing."
         : "Stack full sheets in page order before sewing."
-      : "Fold and nest the sheets within each Signature, then assemble the Signatures in order."
+      : settings.cutAndFold
+        ? `Stack all notebook printer sheets in order with fronts facing up and printer sheet 1 on top. Cut the entire ordered pile across the dashed horizontal middle line. Place the upper pile on top of the lower pile without turning or reversing either pile. Split the combined stack from the top into groups of ${settings.sheets * 2} halves, one group per Signature. Fold each half along its vertical middle and nest the Folded Sheets in stack order within each Signature, then assemble the Signatures in order.`
+        : "Fold and nest the sheets within each Signature, then assemble the Signatures in order."
   return (
     <div className="grid gap-2 rounded-md border bg-muted p-4 text-sm">
       <p>
@@ -89,7 +92,9 @@ function SheetPreview({ document, sheets }: { document: NotebookDocument; sheets
       String(i),
       sheet.side === "punch-guide"
         ? "Separate punch guide"
-        : `Signature ${sheet.signature} · Sheet ${sheet.sheet} · ${sheet.side}`,
+        : sheet.foldedSheets
+          ? `Printer sheet ${sheet.sheet} · ${sheet.side}`
+          : `Signature ${sheet.signature} · Sheet ${sheet.sheet} · ${sheet.side}`,
     ]),
   )
   const sheet = sheets[index]
@@ -111,6 +116,16 @@ function SheetPreview({ document, sheets }: { document: NotebookDocument; sheets
           onChange={(value) => setSideIndex(Number(value))}
         />
       </Field>
+      {sheet.foldedSheets && (
+        <div className="grid gap-1 text-xs text-muted-foreground">
+          {sheet.foldedSheets.map((position, row) => (
+            <p key={`${position.signature}-${position.sheet}`}>
+              {row === 0 ? "Upper" : "Lower"}: Signature {position.signature} · Folded Sheet{" "}
+              {position.sheet}
+            </p>
+          ))}
+        </div>
+      )}
       <div className="flex items-center justify-between gap-3">
         <Button
           variant="outline"
@@ -175,7 +190,9 @@ export function PrintPreparation({
           <div>
             <dt className="text-muted-foreground">Notebook</dt>
             <dd>
-              {document.totalPages} pages · {document.sides.length / 2} sheets
+              {document.totalPages} pages · {document.sides.length / 2} printer sheets
+              {document.pageLayout.layout === "four-up" &&
+                ` · ${document.sides.length} Folded Sheets`}
             </dd>
           </div>
           <div>

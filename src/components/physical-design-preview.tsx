@@ -11,6 +11,7 @@ import {
   TextRunAtlas,
 } from "@/components/physical-page-art"
 import { Button } from "@/components/ui/button"
+import { loadArtworkImage } from "@/lib/artwork-assets"
 import type { Binding } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { createPageSurface, type PageSurface } from "@/lib/page-surface"
@@ -147,6 +148,7 @@ function createActivePageMesh(
   side: -1 | 1,
   layers: PageArtLayer[],
   atlas: TextRunAtlas,
+  imageTextures: ReadonlyMap<string, THREE.Texture>,
   includeText: boolean,
   paperColor: string,
   face: -1 | 1 = 1,
@@ -188,6 +190,7 @@ function createActivePageMesh(
         renderSide: layer.renderSide,
         atlas,
         includeText,
+        imageTextures,
       }),
     )
   }
@@ -229,6 +232,7 @@ function createFoldedLeafBody(
   model: PhysicalPreviewModel,
   surfaces: ActivePageSurfaces,
   atlas: TextRunAtlas,
+  imageTextures: ReadonlyMap<string, THREE.Texture>,
   includeText: boolean,
   paperColor: string,
 ) {
@@ -266,6 +270,7 @@ function createFoldedLeafBody(
       { surface: back, renderSide: THREE.BackSide, flipX: true },
     ],
     atlas,
+    imageTextures,
     includeText,
     paperColor,
     face,
@@ -282,6 +287,7 @@ function createPageBlock(
   openingPivots: OpeningPivot[],
   surfaces: ActivePageSurfaces,
   atlas: TextRunAtlas,
+  imageTextures: ReadonlyMap<string, THREE.Texture>,
   includeText: boolean,
   paperColor: string,
 ) {
@@ -335,7 +341,16 @@ function createPageBlock(
     sheet.add(pivot)
 
     pivot.add(
-      createFoldedLeafBody(leaf, leafDimensions, model, surfaces, atlas, includeText, paperColor),
+      createFoldedLeafBody(
+        leaf,
+        leafDimensions,
+        model,
+        surfaces,
+        atlas,
+        imageTextures,
+        includeText,
+        paperColor,
+      ),
     )
   }
 }
@@ -346,6 +361,7 @@ function createLeafStack(
   openingPivots: OpeningPivot[],
   surfaces: ActivePageSurfaces,
   atlas: TextRunAtlas,
+  imageTextures: ReadonlyMap<string, THREE.Texture>,
   includeText: boolean,
   paperColor: string,
 ) {
@@ -402,6 +418,7 @@ function createLeafStack(
         { surface: back, renderSide: THREE.BackSide },
       ],
       atlas,
+      imageTextures,
       includeText,
       paperColor,
     ),
@@ -415,16 +432,55 @@ function replacePageBlock(
   openingPivots: OpeningPivot[],
   surfaces: ActivePageSurfaces,
   atlas: TextRunAtlas,
+  imageTextures: Map<string, THREE.Texture>,
+  artworkImages: ReadonlyMap<string, HTMLImageElement> | null,
   includeText: boolean,
   paperColor: string,
 ) {
   disposePageBlock(pageBlock)
   openingPivots.length = 0
   atlas.prepare(includeText ? surfaces.artwork : [])
+  const sources = new Set(
+    surfaces.artwork.flatMap((surface) => surface.images.map((image) => image.asset.src)),
+  )
+  for (const [src, texture] of imageTextures) {
+    if (sources.has(src)) continue
+    texture.dispose()
+    imageTextures.delete(src)
+  }
+  if (artworkImages) {
+    for (const src of sources) {
+      if (imageTextures.has(src)) continue
+      const image = artworkImages.get(src)
+      if (!image) continue
+      const texture = new THREE.Texture(image)
+      texture.colorSpace = THREE.SRGBColorSpace
+      texture.needsUpdate = true
+      imageTextures.set(src, texture)
+    }
+  }
   if (model.construction === "page-block") {
-    createPageBlock(model, pageBlock, openingPivots, surfaces, atlas, includeText, paperColor)
+    createPageBlock(
+      model,
+      pageBlock,
+      openingPivots,
+      surfaces,
+      atlas,
+      imageTextures,
+      includeText,
+      paperColor,
+    )
   } else {
-    createLeafStack(model, pageBlock, openingPivots, surfaces, atlas, includeText, paperColor)
+    createLeafStack(
+      model,
+      pageBlock,
+      openingPivots,
+      surfaces,
+      atlas,
+      imageTextures,
+      includeText,
+      paperColor,
+    )
   }
 }
 
@@ -584,10 +640,13 @@ function resolveRebuiltPageTurn({
   return { direction, from: previousModel, to: model, openingDegrees }
 }
 
+type RendererStatus = "ready" | "unsupported" | "context-lost"
+
 type RendererState = {
   pageBlock: THREE.Group
   openingPivots: OpeningPivot[]
   textAtlas: TextRunAtlas
+  imageTextures: Map<string, THREE.Texture>
   updateOpening: (openingDegrees: number) => void
   refit: (openingRange?: readonly [number, number], resetView?: boolean) => void
   rotateCamera: (angle: number) => void
@@ -658,27 +717,42 @@ function useActivePageSurfaces(
   }, [model, punchHolePages, punchHoleSets, settings])
 }
 
-function useSurfaceTextReady(activeSurfaces: ActivePageSurfaces) {
-  const surfaceKey = useMemo(() => JSON.stringify(activeSurfaces), [activeSurfaces])
-  const [readySurfaceKey, setReadySurfaceKey] = useState("")
+function useSurfaceArtReady(activeSurfaces: ActivePageSurfaces) {
+  const [loaded, setLoaded] = useState<{
+    surfaces: ActivePageSurfaces
+    images: Map<string, HTMLImageElement>
+    failedImages: boolean
+  } | null>(null)
   useEffect(() => {
     let cancelled = false
-    setReadySurfaceKey("")
     const fonts = globalThis.document.fonts
     const requests = getSurfaceFontRequests(activeSurfaces.artwork)
-    void fonts.ready
+    const sources = new Set(
+      activeSurfaces.artwork.flatMap((surface) => surface.images.map((image) => image.asset.src)),
+    )
+    const fontLoading = fonts.ready
       .then(() =>
         Promise.all([...requests].map(([font, text]) => fonts.load(font, [...text].join("")))),
       )
       .catch(() => undefined)
-      .then(() => {
-        if (!cancelled) setReadySurfaceKey(surfaceKey)
-      })
+    const imageLoading = Promise.allSettled(
+      [...sources].map(async (src) => [src, await loadArtworkImage(src)] as const),
+    )
+    void Promise.all([fontLoading, imageLoading]).then(([, results]) => {
+      if (cancelled) return
+      const images = new Map<string, HTMLImageElement>()
+      let failedImages = false
+      for (const result of results) {
+        if (result.status === "fulfilled") images.set(...result.value)
+        else failedImages = true
+      }
+      setLoaded({ surfaces: activeSurfaces, images, failedImages })
+    })
     return () => {
       cancelled = true
     }
-  }, [activeSurfaces, surfaceKey])
-  return readySurfaceKey === surfaceKey
+  }, [activeSurfaces])
+  return loaded?.surfaces === activeSurfaces ? loaded : null
 }
 
 function usePhysicalPreviewModel(
@@ -691,7 +765,7 @@ function usePhysicalPreviewModel(
 ) {
   const reducedMotion = usePrefersReducedMotion()
   const [animateTurns, setAnimateTurns] = useState(() => !reducedMotion)
-  const [status, setStatus] = useState<"ready" | "unsupported" | "context-lost">("ready")
+  const [status, setStatus] = useState<RendererStatus>("ready")
   const model = useMemo(
     () =>
       createPhysicalPreviewModel({
@@ -723,7 +797,7 @@ function usePhysicalPreviewModel(
     document.punchHoleSets,
     document.punchHolePages,
   )
-  const includeText = useSurfaceTextReady(activeSurfaces)
+  const loadedArtwork = useSurfaceArtReady(activeSurfaces)
   const openingDegrees = resolveOpeningDegrees(settings.binding, materialPreset, opening)
   const effectiveOpeningDegrees = model.readerPose?.kind === "spread" ? openingDegrees : 0
   useEffect(() => {
@@ -738,7 +812,7 @@ function usePhysicalPreviewModel(
     animateTurns,
     setAnimateTurns,
     activeSurfaces,
-    includeText,
+    loadedArtwork,
     effectiveOpeningDegrees,
     turnOpeningDegrees: openingDegrees,
   }
@@ -860,60 +934,14 @@ function PreviewStatusMessage({ status }: { status: "unsupported" | "context-los
   )
 }
 
-export function PhysicalDesignPreview({
-  settings,
-  document,
-  currentPage,
-  materialPreset,
-  opening,
-  onCurrentPageChange,
-  onMaterialPresetChange,
-  onOpeningChange,
-}: {
-  settings: Settings
-  document: NotebookDocument
-  currentPage: number
-  materialPreset: MaterialPresetId
-  opening: number
-  onCurrentPageChange: (page: number) => void
-  onMaterialPresetChange: (preset: MaterialPresetId) => void
-  onOpeningChange: (opening: number) => void
-}) {
+function usePhysicalPreviewRenderer(
+  rendererStateRef: RefObject<RendererState | null>,
+  effectiveOpeningDegrees: number,
+  setStatus: (status: RendererStatus) => void,
+) {
   const viewportRef = useRef<HTMLDivElement>(null)
-  const rendererStateRef = useRef<RendererState>(null)
-  const pendingTurnRef = useRef<PageTurn | undefined>(undefined)
-  const {
-    model,
-    status,
-    setStatus,
-    animateTurns,
-    setAnimateTurns,
-    activeSurfaces,
-    includeText,
-    effectiveOpeningDegrees,
-    turnOpeningDegrees,
-  } = usePhysicalPreviewModel(
-    settings,
-    document,
-    currentPage,
-    materialPreset,
-    opening,
-    rendererStateRef,
-  )
-  const previousModelRef = useRef(model)
   const openingDegreesRef = useRef(effectiveOpeningDegrees)
   openingDegreesRef.current = effectiveOpeningDegrees
-  const turnOpeningDegreesRef = useRef(turnOpeningDegrees)
-  turnOpeningDegreesRef.current = turnOpeningDegrees
-
-  function handlePreviewKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (!(event.target instanceof HTMLCanvasElement)) return
-    if (event.altKey || event.ctrlKey || event.metaKey) return
-    const page = pageFromKey(event.key, model, currentPage, document.totalPages)
-    if (page === undefined) return
-    event.preventDefault()
-    onCurrentPageChange(Math.min(document.totalPages, Math.max(1, page)))
-  }
 
   useEffect(() => {
     const viewport = viewportRef.current
@@ -983,6 +1011,7 @@ export function PhysicalDesignPreview({
     controls.addEventListener("change", invalidate)
     const openingPivots: OpeningPivot[] = []
     const textAtlas = new TextRunAtlas()
+    const imageTextures = new Map<string, THREE.Texture>()
     let fitOpeningRange: readonly [number, number] | undefined
     let hasCameraFit = false
     const defaultCameraPosition = new THREE.Vector3()
@@ -1107,6 +1136,7 @@ export function PhysicalDesignPreview({
       pageBlock,
       openingPivots,
       textAtlas,
+      imageTextures,
       updateOpening,
       refit,
       rotateCamera,
@@ -1131,10 +1161,72 @@ export function PhysicalDesignPreview({
       renderer.domElement.removeEventListener("webglcontextrestored", onContextRestored)
       disposePageBlock(pageBlock)
       textAtlas.dispose()
+      for (const texture of imageTextures.values()) texture.dispose()
+      imageTextures.clear()
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [setStatus])
+  }, [rendererStateRef, setStatus])
+
+  return { viewportRef, openingDegreesRef }
+}
+
+export function PhysicalDesignPreview({
+  settings,
+  document,
+  currentPage,
+  materialPreset,
+  opening,
+  onCurrentPageChange,
+  onMaterialPresetChange,
+  onOpeningChange,
+}: {
+  settings: Settings
+  document: NotebookDocument
+  currentPage: number
+  materialPreset: MaterialPresetId
+  opening: number
+  onCurrentPageChange: (page: number) => void
+  onMaterialPresetChange: (preset: MaterialPresetId) => void
+  onOpeningChange: (opening: number) => void
+}) {
+  const rendererStateRef = useRef<RendererState>(null)
+  const pendingTurnRef = useRef<PageTurn | undefined>(undefined)
+  const {
+    model,
+    status,
+    setStatus,
+    animateTurns,
+    setAnimateTurns,
+    activeSurfaces,
+    loadedArtwork,
+    effectiveOpeningDegrees,
+    turnOpeningDegrees,
+  } = usePhysicalPreviewModel(
+    settings,
+    document,
+    currentPage,
+    materialPreset,
+    opening,
+    rendererStateRef,
+  )
+  const previousModelRef = useRef(model)
+  const { viewportRef, openingDegreesRef } = usePhysicalPreviewRenderer(
+    rendererStateRef,
+    effectiveOpeningDegrees,
+    setStatus,
+  )
+  const turnOpeningDegreesRef = useRef(turnOpeningDegrees)
+  turnOpeningDegreesRef.current = turnOpeningDegrees
+
+  function handlePreviewKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (!(event.target instanceof HTMLCanvasElement)) return
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    const page = pageFromKey(event.key, model, currentPage, document.totalPages)
+    if (page === undefined) return
+    event.preventDefault()
+    onCurrentPageChange(Math.min(document.totalPages, Math.max(1, page)))
+  }
 
   useEffect(() => {
     const rendererState = rendererStateRef.current
@@ -1156,7 +1248,9 @@ export function PhysicalDesignPreview({
       rendererState.openingPivots,
       activeSurfaces,
       rendererState.textAtlas,
-      includeText,
+      rendererState.imageTextures,
+      loadedArtwork?.images ?? null,
+      loadedArtwork !== null,
       settings.previewPaperColor,
     )
     rendererState.updateOpening(openingDegreesRef.current)
@@ -1165,7 +1259,7 @@ export function PhysicalDesignPreview({
       model !== previousModel && currentPage === previousPage,
     )
     const pendingTurn = pendingTurnRef.current
-    if (animateTurns && includeText && pendingTurn) {
+    if (animateTurns && loadedArtwork && pendingTurn) {
       rendererState.animateTurn(pendingTurn)
       pendingTurnRef.current = undefined
     }
@@ -1174,9 +1268,10 @@ export function PhysicalDesignPreview({
     activeSurfaces,
     animateTurns,
     currentPage,
-    includeText,
+    loadedArtwork,
     materialPreset,
     model,
+    openingDegreesRef,
     settings.binding,
     settings.previewPaperColor,
   ])
@@ -1200,6 +1295,14 @@ export function PhysicalDesignPreview({
         />
       ) : (
         <PreviewStatusMessage status={status} />
+      )}
+      {loadedArtwork?.failedImages && (
+        <p
+          role="alert"
+          className="absolute right-4 bottom-4 left-4 rounded bg-white p-3 text-sm text-red-700"
+        >
+          Some artwork could not be loaded in the Physical Design Preview.
+        </p>
       )}
       <p className="sr-only" aria-live="polite">
         Physical preview page {currentPage} of {document.totalPages}

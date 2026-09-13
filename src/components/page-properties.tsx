@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useId, useState } from "react"
 
+import { ArtworkEditor, type ArtworkEditorProps } from "@/components/artwork-editor"
 import {
   CheckboxField,
   ColorField,
@@ -48,7 +49,13 @@ export type PagePropertiesProps = {
   editingDefaults: boolean
   pageSize: { width: number; height: number }
   onSettingsChange: SettingsUpdate
-}
+} & Pick<
+  ArtworkEditorProps,
+  | "artworkSelection"
+  | "onArtworkSelectionChange"
+  | "artworkAspectRatioLocked"
+  | "onArtworkAspectRatioLockChange"
+>
 
 type AppearanceEditor = Pick<
   PagePropertiesProps,
@@ -776,12 +783,13 @@ function PageTab(props: PagePropertiesProps) {
   }
   return (
     <TabsContent value="page" className="mt-0">
+      <ArtworkEditor {...props} key={`${editingDefaults}:${props.currentPage}`} />
       <section className="grid gap-3 border-b p-4.5">
         <SectionTitle>Page content</SectionTitle>
         {editingDefaults ? (
           <p className="rounded-md border bg-muted p-3 text-sm leading-5">
-            Content belongs to pages, not notebook defaults. Select one or more pages in Pages to
-            choose templates and edit their content.
+            Templates belong to pages, not notebook defaults. Select one or more pages in Pages to
+            choose templates and edit their text or puzzles.
           </p>
         ) : (
           <>
@@ -793,6 +801,7 @@ function PageTab(props: PagePropertiesProps) {
                 options={{
                   default: "Default page",
                   title: "Title page",
+                  "handwriting-index": "Index page (handwriting)",
                   index: "Index page",
                   sudoku: "Sudoku",
                 }}
@@ -811,6 +820,12 @@ function PageTab(props: PagePropertiesProps) {
               <p className="text-sm leading-5 text-muted-foreground">
                 Templates are mixed. Choose a template before editing content. Pages already using
                 that template keep their existing content.
+              </p>
+            )}
+            {template === "handwriting-index" && (
+              <p className="text-sm leading-5 text-muted-foreground">
+                Ruled rows for handwritten entries and page numbers. Nothing to type before
+                printing.
               </p>
             )}
             {template === "title" && (
@@ -926,8 +941,8 @@ export function PageProperties(props: PagePropertiesProps): ReactNode {
         </p>
         <p className="selection-edit-hint text-xs text-muted-foreground">
           {editingDefaults
-            ? "Edits change inherited appearance."
-            : "Only the property you change is applied to this selection."}
+            ? "Edits change inherited appearance or shared artwork."
+            : "Appearance and templates apply to the selection. Artwork targets the current page."}
         </p>
       </div>
       <AppearanceContext.Provider

@@ -15,8 +15,10 @@ import { Preview } from "@/components/preview"
 import { PrintDocument } from "@/components/print-document"
 import { PrintPreparation } from "@/components/print-preparation"
 import { ProjectsPanel } from "@/components/projects"
+import { usePageSelection } from "@/components/use-page-selection"
 import { WorkspaceDialog } from "@/components/workspace-dialog"
 import { WorkspaceHeader } from "@/components/workspace-header"
+import { ensureArtworkLoaded } from "@/lib/artwork-assets"
 import type { Workspace } from "@/lib/editor-history"
 import { ensurePageNumberFontsLoaded } from "@/lib/font-loading"
 import { getPrintPages, type PrintPass } from "@/lib/imposition"
@@ -52,11 +54,11 @@ function usePrintExport(settings: Settings, notebook: NotebookDocument) {
     setBusy(true)
     setError(null)
     try {
-      await ensurePageNumberFontsLoaded(
-        window.document.fonts,
-        settings,
-        getPrintPages(notebook.sides, pass),
-      )
+      const pages = getPrintPages(notebook.sides, pass)
+      await Promise.all([
+        ensureArtworkLoaded(settings.artwork, pages),
+        ensurePageNumberFontsLoaded(window.document.fonts, settings, pages),
+      ])
       if (request === requestId.current) setSnapshot({ settings, pass, includeGuide })
     } catch (error) {
       if (request === requestId.current)
@@ -86,6 +88,7 @@ function useNotebook(settings: Settings) {
         paper: settings.paper,
         yotsumeOrientation: settings.yotsumeOrientation,
         yotsumeTwoUp: settings.yotsumeTwoUp,
+        cutAndFold: settings.cutAndFold,
         signatures: settings.signatures,
         sheets: settings.sheets,
       }),
@@ -94,30 +97,12 @@ function useNotebook(settings: Settings) {
       settings.paper,
       settings.yotsumeOrientation,
       settings.yotsumeTwoUp,
+      settings.cutAndFold,
       settings.signatures,
       settings.sheets,
     ],
   )
   return useMemo(() => createNotebookDocument(settings, kernel), [settings, kernel])
-}
-
-function usePageSelection(totalPages: number) {
-  const [raw, setSelection] = useState({ pages: [1], currentPage: 1 })
-  const [editingDefaults, setEditingDefaults] = useState(false)
-  const selection = useMemo(() => {
-    const currentPage = Math.min(raw.currentPage, totalPages)
-    const pages = raw.pages.filter((page) => page <= totalPages)
-    return { currentPage, pages: pages.length ? pages : [currentPage] }
-  }, [raw, totalPages])
-  useEffect(() => {
-    if (selection.currentPage !== raw.currentPage || selection.pages.length !== raw.pages.length)
-      setSelection(selection)
-  }, [selection, raw])
-  function select(pages: number[], currentPage: number) {
-    setSelection({ pages, currentPage })
-    setEditingDefaults(false)
-  }
-  return { ...selection, editingDefaults, setEditingDefaults, select }
 }
 
 function MobileNavigation({
@@ -188,6 +173,12 @@ function App() {
   const [dialog, setDialog] = useState<"setup" | "projects" | "print" | null>(null)
   const [previewPunchGuide, setPreviewPunchGuide] = useState(false)
   const [noticeDismissed, setNoticeDismissed] = useState(false)
+  const {
+    artworkSelection,
+    setArtworkSelection,
+    artworkAspectRatioLocked,
+    setArtworkAspectRatioLocked,
+  } = selection
 
   function selectPages(pages: number[], currentPage: number) {
     workspace.endEdit()
@@ -280,7 +271,7 @@ function App() {
               onSelectionChange={selectPages}
               onEditDefaults={() => {
                 workspace.endEdit()
-                selection.setEditingDefaults(true)
+                selection.editDefaults()
                 setMobilePanel("edit")
               }}
               onOpenSetup={openSetup}
@@ -294,6 +285,11 @@ function App() {
               onCurrentPageChange={(page) => selectPages([page], page)}
               previewPunchGuide={previewPunchGuide}
               onPreviewPunchGuideChange={setPreviewPunchGuide}
+              artworkSelection={artworkSelection}
+              onArtworkSelectionChange={setArtworkSelection}
+              artworkAspectRatioLocked={artworkAspectRatioLocked}
+              editingDefaults={selection.editingDefaults}
+              onSettingsChange={workspace.updateSettings}
             />
           </div>
           <div className="mobile-sheet-resizer">
@@ -315,6 +311,10 @@ function App() {
               editingDefaults={selection.editingDefaults}
               pageSize={notebook.pageSize}
               onSettingsChange={workspace.updateSettings}
+              artworkSelection={artworkSelection}
+              onArtworkSelectionChange={setArtworkSelection}
+              artworkAspectRatioLocked={artworkAspectRatioLocked}
+              onArtworkAspectRatioLockChange={setArtworkAspectRatioLocked}
             />
           </div>
           {mobilePanel === "setup" && <div className="setup-panel workspace-sheet">{setup}</div>}

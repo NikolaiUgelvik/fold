@@ -1,4 +1,9 @@
-import { createImposition, type ImpositionSide, isFoldedBinding } from "./imposition.ts"
+import {
+  createImposition,
+  getFoldedSheetSides,
+  type ImpositionSide,
+  isFoldedBinding,
+} from "./imposition.ts"
 import { getPageLayout } from "./page-layout.ts"
 import { getPaperSize } from "./paper.ts"
 import { getActivePunchHoleSets, showsPunchHoles, usesSeparatePunchGuide } from "./punch-holes.ts"
@@ -8,7 +13,7 @@ export interface NotebookDocumentKernel {
   pageLayout: {
     paper: { width: number; height: number }
     page: { width: number; height: number }
-    layout: "side-by-side" | "stacked" | "full"
+    layout: "side-by-side" | "stacked" | "full" | "four-up"
   }
   pageSize: { width: number; height: number }
   sides: ImpositionSide[]
@@ -33,13 +38,20 @@ function createPunchGuide(settings: Settings, sides: ImpositionSide[]) {
     numberVisibility: "none",
     customPages: {},
     pageAppearanceOverrides: {},
+    artwork: { assets: {}, global: [], pages: {} },
   }
   return { settings: guideSettings, pages: sides[0]?.pages ?? [] }
 }
 
 export type NotebookDocumentConstructionSettings = Pick<
   Settings,
-  "binding" | "paper" | "yotsumeOrientation" | "yotsumeTwoUp" | "signatures" | "sheets"
+  | "binding"
+  | "paper"
+  | "yotsumeOrientation"
+  | "yotsumeTwoUp"
+  | "cutAndFold"
+  | "signatures"
+  | "sheets"
 >
 
 export function createNotebookDocumentKernel(
@@ -50,18 +62,20 @@ export function createNotebookDocumentKernel(
     settings.binding,
     settings.yotsumeOrientation,
     settings.yotsumeTwoUp,
+    settings.cutAndFold,
   )
   const sides = createImposition({
     binding: settings.binding,
     signatures: settings.signatures,
     sheetsPerSignature: settings.sheets,
     twoUp: settings.yotsumeTwoUp,
+    cutAndFold: settings.cutAndFold,
   })
   const paper = getPaperSize(settings.paper)
   const pages = new Set<number>()
   const signatures = new Set<number>()
   for (const side of sides) {
-    signatures.add(side.signature)
+    for (const foldedSide of getFoldedSheetSides(side)) signatures.add(foldedSide.signature)
     for (const page of side.pages) pages.add(page)
   }
 
@@ -72,7 +86,13 @@ export function createNotebookDocumentKernel(
     totalPages: pages.size,
     signatureCount: signatures.size,
     pageName:
-      settings.binding === "yotsume" && !settings.yotsumeTwoUp ? paper.sheetName : paper.pageName,
+      settings.binding === "yotsume"
+        ? settings.yotsumeTwoUp
+          ? paper.pageName
+          : paper.sheetName
+        : settings.cutAndFold
+          ? paper.cutPageName
+          : paper.pageName,
   }
 }
 
@@ -82,12 +102,15 @@ export function createNotebookDocument(
 ): NotebookDocument {
   const separateGuide = usesSeparatePunchGuide(settings.punchHolePlacement)
   const punchHolePages = new Set<number>()
-  kernel.sides.forEach((side) => {
-    if (!showsPunchHoles(settings.punchHolePlacement, side, settings.sheets)) return
-    side.pages.forEach((page) => {
-      punchHolePages.add(page)
-    })
-  })
+  const cutAndFold = isFoldedBinding(settings.binding) && settings.cutAndFold
+  const foldedSheetCount = settings.sheets * (cutAndFold ? 2 : 1)
+  for (const printedSide of kernel.sides) {
+    const sides = getFoldedSheetSides(printedSide)
+    for (const side of sides) {
+      if (!showsPunchHoles(settings.punchHolePlacement, side, foldedSheetCount)) continue
+      for (const page of side.pages) punchHolePages.add(page)
+    }
+  }
 
   return {
     ...kernel,

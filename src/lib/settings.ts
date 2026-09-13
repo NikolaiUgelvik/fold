@@ -1,3 +1,4 @@
+import type { Artwork } from "./artwork.ts"
 import type { CustomPage } from "./custom-pages.ts"
 import type { Binding } from "./imposition.ts"
 import { displayedPage, type PageNumberVisibility, showsPageNumber } from "./page-numbering.ts"
@@ -94,6 +95,7 @@ const pageAppearanceKeyMap = {
 
 export interface Settings extends PageAppearance {
   binding: Binding
+  cutAndFold: boolean
   yotsumeOrientation: Orientation
   yotsumeTwoUp: boolean
   punchHolePlacement: PunchHolePlacement
@@ -109,6 +111,7 @@ export interface Settings extends PageAppearance {
   firstPage: number
   customPages: Record<number, CustomPage>
   pageAppearanceOverrides: Record<number, PageAppearanceOverride>
+  artwork: Artwork
 }
 
 export type SettingsUpdate = <Key extends keyof Settings>(key: Key, value: Settings[Key]) => void
@@ -199,6 +202,7 @@ export function resetPageAppearanceOverride(
 
 export const initialSettings: Settings = {
   binding: "coptic",
+  cutAndFold: false,
   yotsumeOrientation: "portrait",
   yotsumeTwoUp: false,
   punchHolePlacement: "none",
@@ -252,4 +256,5 @@ export const initialSettings: Settings = {
   firstPage: 1,
   customPages: {},
   pageAppearanceOverrides: {},
+  artwork: { assets: {}, global: [], pages: {} },
 }

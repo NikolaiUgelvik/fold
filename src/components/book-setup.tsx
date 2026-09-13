@@ -102,6 +102,7 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
               settings.binding,
               settings.yotsumeOrientation,
               settings.yotsumeTwoUp,
+              settings.cutAndFold,
             ).paper
             return (
               <button
@@ -120,7 +121,9 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
                 </span>
                 <span className="mt-0.5 block text-2xs text-muted-foreground">
                   {isFoldedBinding(settings.binding)
-                    ? `folds to ${paperSize.pageName}`
+                    ? settings.cutAndFold
+                      ? `cuts & folds to ${paperSize.cutPageName}`
+                      : `folds to ${paperSize.pageName}`
                     : settings.yotsumeTwoUp
                       ? `cuts to ${paperSize.pageName}`
                       : `full-size ${paperSize.sheetName}`}
@@ -129,6 +132,15 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
             )
           })}
         </div>
+        {isFoldedBinding(settings.binding) && (
+          <CheckboxField
+            className="mt-3"
+            checked={settings.cutAndFold}
+            onChange={(checked) => onSettingsChange("cutAndFold", checked)}
+            title="Cut in half, then fold"
+            description="Each full printer sheet makes two Folded Sheets. For example, cut A4 into two A5 halves, then fold each half for A6 pages."
+          />
+        )}
         <div className="mt-4 rounded-lg bg-muted p-3">
           <p className="text-caption font-bold uppercase tracking-label-tight text-muted-foreground">
             Finished page
@@ -142,8 +154,16 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
           className="mt-3"
           checked={settings.pageDivider}
           onChange={(checked) => onSettingsChange("pageDivider", checked)}
-          title="Page divider line"
-          description="A thin line at the fold between the two pages of each sheet."
+          title={
+            isFoldedBinding(settings.binding) && settings.cutAndFold
+              ? "Vertical fold line"
+              : "Page divider line"
+          }
+          description={
+            isFoldedBinding(settings.binding) && settings.cutAndFold
+              ? "A thin vertical fold line on each half. The dashed horizontal cutting line is always printed."
+              : "A thin line at the fold between the two pages of each sheet."
+          }
         />
       </section>
       <section className="grid gap-3 border-b p-5">
@@ -242,7 +262,7 @@ function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
             />
           )}
           <NumberField
-            label={settings.binding === "yotsume" ? "Sheets" : "Sheets each"}
+            label={settings.binding === "yotsume" ? "Sheets" : "Printer sheets each"}
             value={settings.sheets}
             min={1}
             max={32}
@@ -257,6 +277,15 @@ function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
                 ? "Prints two sequential leaves per sheet. Cut in half, stack in page order, then sew with four-hole stab binding."
                 : "Prints one leaf per sheet. Stack in page order, then sew with four-hole stab binding."
               : "Each signature is folded separately, then sewn together."}
+          {document.pageLayout.layout === "four-up" && (
+            <>
+              {" "}
+              Each Signature contains {settings.sheets * 2} Folded Sheets, using the equivalent of{" "}
+              {settings.sheets} printer sheets. Cut the ordered printer stack, place the upper pile
+              on the lower pile, then split into groups of {settings.sheets * 2} halves. Fold and
+              nest each group in order.
+            </>
+          )}
         </p>
       </section>
     </TabsContent>

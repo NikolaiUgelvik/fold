@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { createImposition, getPrintPages, getPrintSides, isFoldedBinding } from "./imposition.ts"
+import {
+  createImposition,
+  getPrintPages,
+  getPrintSides,
+  type ImpositionSide,
+  isFoldedBinding,
+} from "./imposition.ts"
 
 test("imposes folded sheets in signature order", () => {
   assert.deepEqual(createImposition({ binding: "coptic", signatures: 2, sheetsPerSignature: 2 }), [
@@ -91,3 +97,90 @@ test("optionally imposes Japanese stab binding as two-up cut leaves", () => {
     ),
   )
 })
+
+function cutAndStack(sides: ImpositionSide[], pass: "backs" | "backs-reversed") {
+  const fronts = getPrintSides(sides, "fronts")
+  const backs = getPrintSides(sides, pass)
+  // A reversed back pass feeds the last printed sheet first. Restore sheet 1
+  // to the top, front up, before cutting; neither half-pile is turned over.
+  const fedFronts = pass === "backs-reversed" ? fronts.toReversed() : fronts
+  const printed = fedFronts.map((front, index) => {
+    const back = backs[index]
+    assert.ok(back)
+    assert.equal(front.pages.length, 4)
+    assert.equal(back.pages.length, 4)
+    return { front: front.pages, back: back.pages }
+  })
+  const stack = pass === "backs-reversed" ? printed.toReversed() : printed
+  const upper = stack.map(({ front, back }) => ({
+    front: front.slice(0, 2),
+    back: back.slice(0, 2),
+  }))
+  const lower = stack.map(({ front, back }) => ({
+    front: front.slice(2, 4),
+    back: back.slice(2, 4),
+  }))
+  return [...upper, ...lower]
+}
+
+for (const { name, binding, signatures, sheetsPerSignature, signatureCount } of [
+  {
+    name: "odd Signature count with a Signature split between both cut piles",
+    binding: "coptic",
+    signatures: 3,
+    sheetsPerSignature: 3,
+    signatureCount: 3,
+  },
+  {
+    name: "even Signature count with the cut-pile boundary between Signatures",
+    binding: "coptic",
+    signatures: 2,
+    sheetsPerSignature: 2,
+    signatureCount: 2,
+  },
+  {
+    name: "saddle stitch with one Signature regardless of the configured count",
+    binding: "saddle",
+    signatures: 5,
+    sheetsPerSignature: 3,
+    signatureCount: 1,
+  },
+] as const) {
+  test(`cut-and-stack assembles contiguous reading order for ${name}`, () => {
+    const sides = createImposition({
+      binding,
+      signatures,
+      sheetsPerSignature,
+      cutAndFold: true,
+    })
+    const foldedSheetsPerSignature = sheetsPerSignature * 2
+    const pagesPerSignature = foldedSheetsPerSignature * 4
+    const totalPages = signatureCount * pagesPerSignature
+    assert.deepEqual(
+      sides.flatMap((side) => side.pages).sort((left, right) => left - right),
+      Array.from({ length: totalPages }, (_, index) => index + 1),
+    )
+    for (const pass of ["backs", "backs-reversed"] as const) {
+      const foldedSheets = cutAndStack(sides, pass)
+      assert.equal(foldedSheets.length, signatureCount * foldedSheetsPerSignature)
+      for (let signature = 0; signature < signatureCount; signature += 1) {
+        const nested = foldedSheets.slice(
+          signature * foldedSheetsPerSignature,
+          (signature + 1) * foldedSheetsPerSignature,
+        )
+        const readingOrder = [
+          ...nested.flatMap(({ front, back }) => [front[1], back[0]]),
+          ...nested.toReversed().flatMap(({ front, back }) => [back[1], front[0]]),
+        ]
+        assert.deepEqual(
+          readingOrder,
+          Array.from(
+            { length: pagesPerSignature },
+            (_, index) => signature * pagesPerSignature + index + 1,
+          ),
+          `${pass}, Signature ${signature + 1}`,
+        )
+      }
+    }
+  })
+}

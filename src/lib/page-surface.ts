@@ -1,3 +1,4 @@
+import { type ArtworkBounds, type ResolvedArtwork, resolveArtwork } from "./artwork.ts"
 import { parseIndexEntries } from "./custom-pages.ts"
 import { isFoldedBinding } from "./imposition.ts"
 import { getPageLayout } from "./page-layout.ts"
@@ -73,6 +74,7 @@ function getPageMetrics(settings: Settings, logicalPage: number) {
     settings.binding,
     settings.yotsumeOrientation,
     settings.yotsumeTwoUp,
+    settings.cutAndFold,
   ).page
   const numberEdge = getOuterPageNumberEdge(displayedPage(settings, logicalPage))
   const customPage = settings.customPages[logicalPage]
@@ -298,6 +300,35 @@ function createSudokuRuns(boards: SudokuBoardLayout[]): PageTextRun[] {
   return runs
 }
 
+function createHandwritingIndexRuns(metrics: PageMetrics): PageTextRun[] {
+  if (metrics.customPage?.type !== "handwriting-index") return []
+  const { pageMargins, contentWidth } = metrics
+  return (
+    [
+      { text: "Index", x: pageMargins.left, offsetY: 10, fontSize: 7, fontWeight: 700 },
+      { text: "Entry", x: pageMargins.left, offsetY: 20, fontSize: 3.8, fontWeight: 400 },
+      {
+        text: "Page",
+        x: pageMargins.left + contentWidth * 0.85,
+        offsetY: 20,
+        fontSize: 3.8,
+        fontWeight: 400,
+      },
+    ] as const
+  ).map(({ text, x, offsetY, fontSize, fontWeight }) => ({
+    id: `handwriting-index-${text}`,
+    text,
+    x,
+    y: pageMargins.top + offsetY,
+    fontFamily: "Georgia, serif",
+    fontSize,
+    fontWeight,
+    fontStyle: "normal",
+    color: "#30302c",
+    anchor: "start",
+  }))
+}
+
 function createTextRuns(
   settings: ReturnType<typeof resolvePageAppearance>,
   metrics: PageMetrics,
@@ -306,9 +337,28 @@ function createTextRuns(
   return [
     ...createTitleRuns(metrics),
     ...createIndexRuns(metrics),
+    ...createHandwritingIndexRuns(metrics),
     ...createSudokuRuns(sudokuBoards),
     ...createPageNumberRun(settings, metrics),
   ]
+}
+
+export type HandwritingLine = { x1: number; x2: number; y: number }
+
+function createHandwritingLines(metrics: PageMetrics): HandwritingLine[] {
+  if (metrics.customPage?.type !== "handwriting-index") return []
+  const { pageMargins, pageSize, contentWidth } = metrics
+  const lines: HandwritingLine[] = []
+  if (contentWidth <= 0) return lines
+  const right = pageSize.width - pageMargins.right
+  const pageColumn = pageMargins.left + contentWidth * 0.85
+  for (let y = pageMargins.top + 29; y <= pageSize.height - pageMargins.bottom - 0.125; y += 9) {
+    lines.push(
+      { x1: pageMargins.left, x2: pageColumn - Math.min(4, contentWidth * 0.05), y },
+      { x1: pageColumn, x2: right, y },
+    )
+  }
+  return lines
 }
 
 export type PageSurface = {
@@ -317,8 +367,11 @@ export type PageSurface = {
   metrics: PageMetrics
   punchHoles: ReturnType<typeof getPunchHoles>
   indexLineYs: number[]
+  handwritingLines: HandwritingLine[]
   sudokuBoards: SudokuBoardLayout[]
   textRuns: PageTextRun[]
+  artworkBounds: ArtworkBounds
+  images: ResolvedArtwork[]
 }
 
 export function createPageSurface(
@@ -329,6 +382,15 @@ export function createPageSurface(
 ): PageSurface {
   const appearance = resolvePageAppearance(settings, logicalPage)
   const metrics = getPageMetrics(appearance, logicalPage)
+  const artworkBounds = {
+    x: metrics.pageMargins.left,
+    y: metrics.pageMargins.top,
+    width: metrics.contentWidth,
+    height: Math.max(
+      0,
+      metrics.pageSize.height - metrics.pageMargins.top - metrics.pageMargins.bottom,
+    ),
+  }
   const sudokuBoards = layoutSudokuBoards(
     metrics.customPage?.type === "sudoku" ? metrics.customPage.boards : [],
     {
@@ -356,7 +418,10 @@ export function createPageSurface(
     appearance,
     metrics,
     punchHoles,
+    artworkBounds,
+    images: resolveArtwork(settings.artwork, logicalPage, artworkBounds),
     sudokuBoards,
+    handwritingLines: createHandwritingLines(metrics),
     indexLineYs: metrics.indexEntries.flatMap((entry, index) =>
       entry.page ? [37 + index * 9] : [],
     ),
