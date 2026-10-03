@@ -1,6 +1,6 @@
 import type { CustomPage } from "./custom-pages.ts"
 import type { PageAppearanceOverride, PageAppearanceOverrideKey, Settings } from "./settings.ts"
-import { generateSudoku } from "./sudoku.ts"
+import { generateSudoku, generateSudokuWithSolution, solveSudoku } from "./sudoku.ts"
 import type { SudokuDifficulty } from "./sudoku-difficulty.ts"
 
 export function selectionValue<Item, Value>(
@@ -57,20 +57,63 @@ function selectedSudokuBoards(customPages: Settings["customPages"], pages: reado
   const boards = new Set<string>()
   for (const logicalPage of pages) {
     const page = customPages[logicalPage]
-    if (page?.type === "sudoku") {
+    if (page?.type === "sudoku" || page?.type === "sudoku-solution") {
       for (const board of page.boards) boards.add(board)
     }
   }
   return boards
 }
 
-function generateDifferentSudoku(difficulty: SudokuDifficulty, generated: Set<string>) {
-  const board = generateSudoku(difficulty)
+type SudokuFamily = "sudoku" | "sudoku-solution"
+
+function solveSudokuBoard(board: string): string {
+  const solution = solveSudoku(board)
+  if (!solution) throw new Error("Could not determine a puzzle's solution. Try again.")
+  return solution
+}
+
+function generateSudokuBoard(
+  difficulty: SudokuDifficulty,
+  family: SudokuFamily,
+  generated: Set<string>,
+) {
+  const board =
+    family === "sudoku"
+      ? generateSudoku(difficulty)
+      : generateSudokuWithSolution(difficulty).solution
   if (generated.has(board)) {
-    throw new Error("Could not generate different puzzles for every page. Try again.")
+    throw new Error(
+      `Could not generate different ${family === "sudoku" ? "puzzles" : "solutions"} for every page. Try again.`,
+    )
   }
   generated.add(board)
   return board
+}
+
+function createSudokuPage(
+  template: "sudoku" | "sudoku-solution",
+  page: CustomPage | undefined,
+  generated: Set<string>,
+): CustomPage {
+  if (template === "sudoku") {
+    return {
+      type: template,
+      difficulty: "easy",
+      boards: [generateSudokuBoard("easy", "sudoku", generated)],
+    }
+  }
+  if (page?.type === "sudoku") {
+    return {
+      type: template,
+      difficulty: page.difficulty,
+      boards: page.boards.map(solveSudokuBoard),
+    }
+  }
+  return {
+    type: template,
+    difficulty: "easy",
+    boards: [generateSudokuBoard("easy", "sudoku-solution", generated)],
+  }
 }
 
 export function changeSelectedTemplate(
@@ -81,6 +124,9 @@ export function changeSelectedTemplate(
   const generated = selectedSudokuBoards(customPages, pages)
   return updateSelectedContent(customPages, pages, (page) => {
     if (page?.type === template) return page
+    if (template === "sudoku" || template === "sudoku-solution") {
+      return createSudokuPage(template, page, generated)
+    }
     switch (template) {
       case "handwriting-index":
         return { type: template }
@@ -88,12 +134,6 @@ export function changeSelectedTemplate(
         return { type: template, title: "", subtitle: "" }
       case "index":
         return { type: template, title: "Index", entries: "" }
-      case "sudoku":
-        return {
-          type: template,
-          difficulty: "easy",
-          boards: [generateDifferentSudoku("easy", generated)],
-        }
       case "default":
         return undefined
     }
@@ -113,21 +153,30 @@ export function editSudokuSelection(
 ) {
   if (edit.type === "copy") {
     const source = customPages[edit.sourcePage]
-    if (source?.type !== "sudoku") throw new Error("Select a Sudoku page to copy puzzles.")
-    return updateSelectedContent(customPages, pages, (page) =>
-      page?.type === "sudoku"
-        ? { ...page, difficulty: source.difficulty, boards: [...source.boards] }
-        : page,
-    )
+    if (source?.type !== "sudoku" && source?.type !== "sudoku-solution") {
+      throw new Error("Select a Sudoku page to copy its puzzles or solutions.")
+    }
+    return updateSelectedContent(customPages, pages, (page) => {
+      if (page?.type === "sudoku") {
+        if (source.type !== "sudoku") return page
+        return { ...page, difficulty: source.difficulty, boards: [...source.boards] }
+      }
+      if (page?.type !== "sudoku-solution") return page
+      const boards =
+        source.type === "sudoku-solution" ? [...source.boards] : source.boards.map(solveSudokuBoard)
+      return { ...page, difficulty: source.difficulty, boards }
+    })
   }
   const generated =
     edit.type === "count" ? selectedSudokuBoards(customPages, pages) : new Set<string>()
   return updateSelectedContent(customPages, pages, (page) => {
-    if (page?.type !== "sudoku") return page
+    if (page?.type !== "sudoku" && page?.type !== "sudoku-solution") return page
     const difficulty = edit.type === "difficulty" ? edit.difficulty : page.difficulty
     const count = edit.type === "count" ? edit.count : page.boards.length
     const boards = edit.type === "count" ? page.boards.slice(0, count) : []
-    while (boards.length < count) boards.push(generateDifferentSudoku(difficulty, generated))
+    while (boards.length < count) {
+      boards.push(generateSudokuBoard(difficulty, page.type, generated))
+    }
     return { ...page, difficulty, boards }
   })
 }

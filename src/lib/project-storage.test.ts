@@ -10,6 +10,7 @@ import {
   saveProject,
 } from "./project-storage.ts"
 import { initialSettings, type Settings } from "./settings.ts"
+import { solveSudoku } from "./sudoku.ts"
 
 class FakeStorage {
   private map = new Map<string, string>()
@@ -92,6 +93,7 @@ test("save and repeated load preserve Sudoku boards alongside existing templates
   const storage = new FakeStorage()
   const board = "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
   const reversed = [...board].reverse().join("")
+  const solution = solveSudoku(board) ?? ""
   const settings: Settings = {
     ...structuredClone(initialSettings),
     customPages: {
@@ -103,6 +105,7 @@ test("save and repeated load preserve Sudoku boards alongside existing templates
       },
       3: { type: "title", title: "Puzzles", subtitle: "Keep these boards" },
       4: { type: "index", title: "Contents", entries: "Sudoku | 1" },
+      5: { type: "sudoku-solution", difficulty: "hard", boards: [solution, solution] },
     },
   }
 
@@ -153,6 +156,9 @@ test("loadProject drops malformed Sudoku pages without losing valid page content
               8: { type: "sudoku", boards: [null] },
               9: { type: "sudoku", boards: [board.slice(1)] },
               10: { type: "sudoku", boards: [board, `${board.slice(1)}x`] },
+              11: { type: "sudoku-solution" },
+              12: { type: "sudoku-solution", boards: [board] },
+              13: { type: "sudoku-solution", boards: [`${board}1`] },
             },
           },
         },

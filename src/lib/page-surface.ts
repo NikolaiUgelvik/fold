@@ -392,7 +392,10 @@ export function createPageSurface(
     ),
   }
   const sudokuBoards = layoutSudokuBoards(
-    metrics.customPage?.type === "sudoku" ? metrics.customPage.boards : [],
+    metrics.customPage != null &&
+      (metrics.customPage.type === "sudoku" || metrics.customPage.type === "sudoku-solution")
+      ? metrics.customPage.boards
+      : [],
     {
       x: metrics.pageMargins.left,
       y: metrics.pageMargins.top,

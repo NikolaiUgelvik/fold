@@ -54,6 +54,12 @@ also needs hidden singles, and **Hard** needs techniques beyond singles.
 Changing difficulty replaces each selected page's puzzles while retaining its
 own board count. Existing saved puzzles remain unchanged until edited.
 
+Choose **Sudoku solutions** under **Content → Template** to add a completed board
+you can check your result against. On a page that already holds a Sudoku, it
+replaces each puzzle with its own unique solution; on any other page it generates
+1–6 fresh completed boards. **Copy solutions from** picks a Sudoku or Sudoku
+solutions page and copies its boards to the selection, solving any puzzles.
+
 Import SVG, PNG, JPEG, or WebP images under **Content → Artwork**. Each image is
 one placed object; imported SVG paths are not individually editable. Artwork is
 independent per page by default. **Move to shared artwork on every page** makes

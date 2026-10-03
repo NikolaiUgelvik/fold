@@ -700,19 +700,21 @@ function SudokuControls({
   settings,
   selectedPages,
   currentPage,
+  variant,
   onEdit,
 }: Pick<PagePropertiesProps, "settings" | "selectedPages" | "currentPage"> & {
+  variant: "sudoku" | "sudoku-solution"
   onEdit: (edit: SudokuSelectionEdit) => void
 }) {
+  const noun = variant === "sudoku" ? "puzzles" : "solutions"
   const difficulty = selectionValue(selectedPages, (page) => {
     const content = settings.customPages[page]
-    return content?.type === "sudoku" ? content.difficulty : undefined
+    return content?.type === variant ? content.difficulty : undefined
   })
   const count = selectionValue(selectedPages, (page) => {
     const content = settings.customPages[page]
-    return content?.type === "sudoku" ? String(content.boards.length) : undefined
+    return content?.type === variant ? String(content.boards.length) : undefined
   })
-  const sourcePage = selectedPages.includes(currentPage) ? currentPage : selectedPages[0]
   return (
     <>
       <Field label="Difficulty" htmlFor="sudoku-difficulty">
@@ -736,32 +738,84 @@ function SudokuControls({
         />
       </Field>
       <Button type="button" variant="outline" onClick={() => onEdit({ type: "generate" })}>
-        Generate unique puzzles per page
+        Generate unique {noun} per page
       </Button>
-      {selectedPages.length > 1 && (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-auto whitespace-normal py-2"
-          onClick={() => onEdit({ type: "copy", sourcePage })}
-        >
-          Copy page {displayedPage(settings, sourcePage)} puzzles to selection
-        </Button>
-      )}
+      <SudokuCopyControls
+        settings={settings}
+        selectedPages={selectedPages}
+        currentPage={currentPage}
+        variant={variant}
+        noun={noun}
+        onEdit={onEdit}
+      />
       <p className="text-xs leading-4 text-muted-foreground">
-        Generation creates different puzzles for each selected page. Copy uses the focused page’s
-        puzzles, count, and difficulty on every selected page.
+        Generation creates different {noun} for each selected page.{" "}
+        {variant === "sudoku"
+          ? `Copy uses the focused page’s ${noun}, count, and difficulty on every selected page.`
+          : "Copy uses the chosen page’s boards, count, and difficulty on every selected page — puzzles are solved, solutions are copied as is."}
       </p>
       <p className="text-xs leading-4 text-muted-foreground">
         Easy uses single-candidate cells. Medium also requires finding a digit’s only possible
         position in a row, column, or box. Hard needs techniques beyond those singles. Changing
-        difficulty replaces every selected page’s puzzles while keeping its own board count.
+        difficulty replaces every selected page’s {noun} while keeping its own board count.
       </p>
       <p className="text-xs leading-4 text-muted-foreground">
-        Each 9×9 puzzle has a unique solution and fits within its page’s margins. Changing board
-        count retains each page’s own remaining puzzles and generates only additional boards.
+        {variant === "sudoku"
+          ? `Each 9×9 puzzle has a unique solution and fits within its page’s margins. Changing board count retains each page’s own remaining ${noun} and generates only additional boards.`
+          : "Choosing this template on a Sudoku page replaces its puzzles with their solutions. Each solution is the unique completion of its puzzle and fits within its page’s margins. Changing board count retains each page’s own remaining solutions and generates only additional boards."}
       </p>
     </>
+  )
+}
+
+function SudokuCopyControls({
+  settings,
+  selectedPages,
+  currentPage,
+  variant,
+  noun,
+  onEdit,
+}: Pick<PagePropertiesProps, "settings" | "selectedPages" | "currentPage"> & {
+  variant: "sudoku" | "sudoku-solution"
+  noun: string
+  onEdit: (edit: SudokuSelectionEdit) => void
+}) {
+  const sourcePage = selectedPages.includes(currentPage) ? currentPage : selectedPages[0]
+  if (variant === "sudoku") {
+    if (selectedPages.length <= 1) return null
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        className="h-auto whitespace-normal py-2"
+        onClick={() => onEdit({ type: "copy", sourcePage })}
+      >
+        Copy page {displayedPage(settings, sourcePage)} {noun} to selection
+      </Button>
+    )
+  }
+  const sourceCandidates = Object.keys(settings.customPages)
+    .map(Number)
+    .filter((page) => {
+      const content = settings.customPages[page]
+      return (
+        (content?.type === "sudoku" || content?.type === "sudoku-solution") &&
+        !selectedPages.includes(page)
+      )
+    })
+    .sort((a, b) => a - b)
+  if (sourceCandidates.length === 0) return null
+  return (
+    <Field label="Copy solutions from" htmlFor="sudoku-solution-source">
+      <SelectControl
+        id="sudoku-solution-source"
+        value={String(sourceCandidates[0])}
+        options={Object.fromEntries(
+          sourceCandidates.map((page) => [String(page), `Page ${displayedPage(settings, page)}`]),
+        )}
+        onChange={(value) => onEdit({ type: "copy", sourcePage: Number(value) })}
+      />
+    </Field>
   )
 }
 
@@ -804,6 +858,7 @@ function PageTab(props: PagePropertiesProps) {
                   "handwriting-index": "Index page (handwriting)",
                   index: "Index page",
                   sudoku: "Sudoku",
+                  "sudoku-solution": "Sudoku solutions",
                 }}
                 onChange={(value) =>
                   applyContentChange(() =>
@@ -867,9 +922,10 @@ function PageTab(props: PagePropertiesProps) {
                 />
               </>
             )}
-            {template === "sudoku" && (
+            {(template === "sudoku" || template === "sudoku-solution") && (
               <SudokuControls
                 {...props}
+                variant={template}
                 onEdit={(edit) =>
                   applyContentChange(() =>
                     editSudokuSelection(settings.customPages, selectedPages, edit),

@@ -1,6 +1,12 @@
 import assert from "node:assert/strict"
-import test from "node:test"
-import { generateSudoku, isSudokuBoards } from "./sudoku.ts"
+import test, { type TestContext } from "node:test"
+import {
+  generateSudoku,
+  generateSudokuWithSolution,
+  isSudokuBoards,
+  isSudokuSolutionBoards,
+  solveSudoku,
+} from "./sudoku.ts"
 import { rateSudoku, sudokuDifficulties } from "./sudoku-difficulty.ts"
 
 const PUZZLE = "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
@@ -72,6 +78,18 @@ function assertSolved(solution: string) {
   }
 }
 
+function seededRandom(context: TestContext, seed: number) {
+  let value = seed
+  context.mock.method(Math, "random", () => {
+    value = (Math.imul(value, 1664525) + 1013904223) >>> 0
+    return value / 0x100000000
+  })
+}
+
+function assertRejected(validator: (value: unknown) => boolean, invalid: readonly unknown[]) {
+  for (const value of invalid) assert.equal(validator(value), false)
+}
+
 test("difficulty follows solving techniques, not the number of starting clues", () => {
   const puzzles = {
     easy: "000008000200600040900000102090000000031276900026040318682709001000403006003062000",
@@ -86,11 +104,7 @@ test("difficulty follows solving techniques, not the number of starting clues", 
 })
 
 test("generated Sudoku preserves clues and has exactly one valid solution", (context) => {
-  let seed = 12345
-  context.mock.method(Math, "random", () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 0x100000000
-  })
+  seededRandom(context, 12345)
   for (const difficulty of sudokuDifficulties) {
     const puzzle = generateSudoku(difficulty)
     assert.equal(rateSudoku(Uint8Array.from(puzzle, Number)), difficulty)
@@ -111,13 +125,22 @@ test("generation exhaustion reports failure instead of returning the wrong diffi
   assert.throws(() => generateSudoku("hard"), Error)
 })
 
-test("Sudoku board validation accepts both supported count boundaries", () => {
-  assert.equal(isSudokuBoards([PUZZLE]), true)
-  assert.equal(isSudokuBoards(Array.from({ length: 6 }, () => PUZZLE)), true)
+test("Sudoku validators accept boards at both supported count boundaries", () => {
+  const solution = solveSudoku(PUZZLE)
+  assert.ok(solution)
+  const cases = [
+    { boards: [PUZZLE], valid: isSudokuBoards },
+    { boards: Array.from({ length: 6 }, () => PUZZLE), valid: isSudokuBoards },
+    { boards: [solution], valid: isSudokuSolutionBoards },
+    { boards: Array.from({ length: 6 }, () => solution), valid: isSudokuSolutionBoards },
+  ]
+  for (const { boards, valid } of cases) {
+    assert.equal(valid(boards), true)
+  }
 })
 
 test("Sudoku board validation rejects malformed counts, values, and cell encodings", () => {
-  const invalid: unknown[] = [
+  assertRejected(isSudokuBoards, [
     null,
     PUZZLE,
     [],
@@ -131,6 +154,54 @@ test("Sudoku board validation rejects malformed counts, values, and cell encodin
     [`${PUZZLE.slice(1)}\n`],
     [`${PUZZLE.slice(1)}１`],
     [PUZZLE, "bad"],
-  ]
-  for (const value of invalid) assert.equal(isSudokuBoards(value), false)
+  ])
+})
+
+test("solveSudoku completes the known puzzle and matches the independent solver", () => {
+  const solution = solveSudoku(PUZZLE)
+  assert.ok(solution)
+  assertSolved(solution)
+  assert.equal(
+    solution,
+    "534678912672195348198342567859761423426853791713924856961537284287419635345286179",
+  )
+  assert.equal(solution, solve(PUZZLE)[0])
+  for (let index = 0; index < 81; index++) {
+    if (PUZZLE[index] !== "0") assert.equal(solution[index], PUZZLE[index])
+  }
+})
+
+test("solveSudoku rejects contradictory boards and reads completed boards back", () => {
+  const solution = solveSudoku(PUZZLE)
+  assert.ok(solution)
+  assert.equal(solveSudoku(solution), solution)
+  assert.equal(solveSudoku(`55${solution.slice(2)}`), null)
+})
+
+test("generated solutions are the unique completions of their puzzles", (context) => {
+  seededRandom(context, 987654321)
+  for (const difficulty of sudokuDifficulties) {
+    const { puzzle, solution } = generateSudokuWithSolution(difficulty)
+    assert.match(solution, /^[1-9]{81}$/)
+    assertSolved(solution)
+    assert.equal(rateSudoku(Uint8Array.from(puzzle, Number)), difficulty)
+    const solutions = solve(puzzle)
+    assert.equal(solutions.length, 1, puzzle)
+    assert.equal(solutions[0], solution)
+    assert.equal(solveSudoku(puzzle), solution)
+  }
+})
+
+test("Sudoku solution validation rejects incomplete or malformed boards", () => {
+  const solution = solveSudoku(PUZZLE)
+  assert.ok(solution)
+  assertRejected(isSudokuSolutionBoards, [
+    null,
+    solution,
+    [],
+    Array.from({ length: 7 }, () => solution),
+    [solution.replace("5", "0")],
+    [`${solution.slice(0, 80)}x`],
+    [`${solution}9`],
+  ])
 })

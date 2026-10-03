@@ -5,6 +5,7 @@ export type CustomPage =
   | { type: "handwriting-index" }
   | { type: "index"; title: string; entries: string }
   | { type: "sudoku"; difficulty: SudokuDifficulty; boards: string[] }
+  | { type: "sudoku-solution"; difficulty: SudokuDifficulty; boards: string[] }
 
 export function parseIndexEntries(entries: string) {
   return entries.split("\n").flatMap((line) => {

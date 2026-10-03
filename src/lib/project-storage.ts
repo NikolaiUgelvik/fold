@@ -11,7 +11,7 @@ import {
   type PageAppearanceOverride,
   type Settings,
 } from "./settings.ts"
-import { isSudokuBoards } from "./sudoku.ts"
+import { isSudokuBoards, isSudokuSolutionBoards } from "./sudoku.ts"
 import { type SudokuDifficulty, sudokuDifficulties } from "./sudoku-difficulty.ts"
 
 export const PROJECT_STORAGE_KEY = "fold.projects.v1"
@@ -146,13 +146,37 @@ function numericPageEntries(raw: unknown): Array<[number, unknown]> {
   return entries
 }
 
-function normalizeSudokuPage(boards: unknown, difficulty: unknown): CustomPage | null {
-  if (!isSudokuBoards(boards)) return null
+const sudokuBoardValidators: Record<
+  "sudoku" | "sudoku-solution",
+  (value: unknown) => value is string[]
+> = {
+  sudoku: isSudokuBoards,
+  "sudoku-solution": isSudokuSolutionBoards,
+}
+
+function normalizeSudokuFamilyPage(
+  type: "sudoku" | "sudoku-solution",
+  boards: unknown,
+  difficulty: unknown,
+): CustomPage | null {
+  if (!sudokuBoardValidators[type](boards)) return null
   return {
-    type: "sudoku",
+    type,
     difficulty: strictEnum<SudokuDifficulty>(difficulty, sudokuDifficulties) ?? "easy",
     boards: [...boards],
   }
+}
+
+function normalizeTitlePage(title: unknown, subtitle: unknown): CustomPage | null {
+  return typeof title === "string" && typeof subtitle === "string"
+    ? { type: "title", title, subtitle }
+    : null
+}
+
+function normalizeIndexPage(title: unknown, entries: unknown): CustomPage | null {
+  return typeof title === "string" && typeof entries === "string"
+    ? { type: "index", title, entries }
+    : null
 }
 
 function normalizeCustomPage(value: Record<string, unknown>): CustomPage | null {
@@ -161,15 +185,12 @@ function normalizeCustomPage(value: Record<string, unknown>): CustomPage | null 
     case "handwriting-index":
       return { type }
     case "title":
-      return typeof title === "string" && typeof subtitle === "string"
-        ? { type, title, subtitle }
-        : null
+      return normalizeTitlePage(title, subtitle)
     case "index":
-      return typeof title === "string" && typeof entries === "string"
-        ? { type, title, entries }
-        : null
+      return normalizeIndexPage(title, entries)
     case "sudoku":
-      return normalizeSudokuPage(boards, difficulty)
+    case "sudoku-solution":
+      return normalizeSudokuFamilyPage(type, boards, difficulty)
     default:
       return null
   }

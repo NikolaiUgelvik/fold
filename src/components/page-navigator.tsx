@@ -50,6 +50,7 @@ const pageLabels: Record<Settings["pattern"] | Settings["customPages"][number]["
   "handwriting-index": "Index page (handwriting)",
   index: "Index",
   sudoku: "Sudoku",
+  "sudoku-solution": "Sudoku solutions",
 }
 
 type PageSelectionToolsProps = Pick<PageNavigatorProps, "document" | "currentPage"> & {
