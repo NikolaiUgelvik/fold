@@ -59,14 +59,10 @@ export function formatMillimeters(value: number) {
 
 export function getCenteredPatternBounds(
   page: { width: number; height: number },
-  margin: number | { top: number; right: number; bottom: number; left: number },
+  margins: { top: number; right: number; bottom: number; left: number },
   spacing: number,
   radius: number,
 ) {
-  const margins =
-    typeof margin === "number"
-      ? { top: margin, right: margin, bottom: margin, left: margin }
-      : margin
   const availableWidth = Math.max(0, page.width - margins.left - margins.right)
   const availableHeight = Math.max(0, page.height - margins.top - margins.bottom)
   const width = Math.floor(availableWidth / spacing) * spacing

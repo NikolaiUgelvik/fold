@@ -12,15 +12,8 @@ import {
 } from "@/components/form-controls"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { TabBar, TabBarTrigger, Tabs, TabsContent } from "@/components/ui/tabs"
-import { getNumberFont, isPageNumberTextSupported, numberFonts } from "@/lib/font-loading"
+import { isPageNumberTextSupported, numberFonts } from "@/lib/font-loading"
 import {
   changeSelectedTemplate,
   editSudokuSelection,
@@ -31,6 +24,7 @@ import {
   updateSelectedAppearance,
   updateSelectedContent,
 } from "@/lib/page-editing"
+import { patternLabels, templateLabels } from "@/lib/page-labels"
 import { displayedPage } from "@/lib/page-numbering"
 import {
   type PageAppearance,
@@ -40,6 +34,7 @@ import {
   type Settings,
   type SettingsUpdate,
 } from "@/lib/settings"
+import { SUDOKU_MAX_BOARDS } from "@/lib/sudoku"
 import type { SudokuDifficulty } from "@/lib/sudoku-difficulty"
 
 export type PagePropertiesProps = {
@@ -101,7 +96,6 @@ function useAppearanceField<Key extends AppearanceKey>(key: Key) {
 
   return {
     value,
-    mixed: value === undefined,
     state,
     onReset:
       !editingDefaults && customCount > 0
@@ -118,9 +112,6 @@ function useAppearanceField<Key extends AppearanceKey>(key: Key) {
         : undefined,
     onChange: (nextValue: ResolvedPageAppearance[Key]) => {
       if (editingDefaults) {
-        if (key === "numberVisible" || key === "pageNumberText") {
-          throw new Error("Page-specific numbering requires a page selection")
-        }
         onSettingsChange(
           key as keyof PageAppearance,
           nextValue as PageAppearance[keyof PageAppearance],
@@ -187,13 +178,12 @@ function SelectSettingField<Key extends StringSettingKey>({
   hint?: string
 }) {
   const id = useId()
-  const { value, mixed, state, onReset, onChange } = useAppearanceField(setting)
+  const { value, state, onReset, onChange } = useAppearanceField(setting)
   return (
     <Field label={label} htmlFor={id} hint={hint} state={state} onReset={onReset}>
       <SelectControl
         id={id}
         value={value}
-        mixed={mixed}
         options={options}
         onChange={(next) => onChange(next as ResolvedPageAppearance[Key])}
       />
@@ -395,20 +385,7 @@ function StyleTab({ templatesSuppressStyle }: { templatesSuppressStyle: boolean 
           <TemplateSuppressionNotice />
         ) : (
           <>
-            <SelectSettingField
-              setting="pattern"
-              label="Pattern"
-              options={{
-                dots: "Dot grid",
-                cross: "Cross grid (+)",
-                lines: "Ruled lines",
-                grid: "Square grid",
-                graph: "Graph paper",
-                fourLine: "Four-line",
-                slant: "Slant lines",
-                blank: "Blank",
-              }}
-            />
+            <SelectSettingField setting="pattern" label="Pattern" options={patternLabels} />
             <SelectSettingField
               setting="overlayPattern"
               label="Overlay pattern"
@@ -424,13 +401,12 @@ function StyleTab({ templatesSuppressStyle }: { templatesSuppressStyle: boolean 
 }
 
 function NumberVisibilityField() {
-  const { value, mixed, state, onReset, onChange } = useAppearanceField("numberVisible")
+  const { value, state, onReset, onChange } = useAppearanceField("numberVisible")
   return (
     <Field label="Page numbers" htmlFor="numbered-pages" state={state} onReset={onReset}>
       <SelectControl
         id="numbered-pages"
-        value={value ? "shown" : "hidden"}
-        mixed={mixed}
+        value={value === undefined ? undefined : value ? "shown" : "hidden"}
         onChange={(next) => onChange(next === "shown")}
         options={{ shown: "Shown", hidden: "Hidden" }}
       />
@@ -439,8 +415,7 @@ function NumberVisibilityField() {
 }
 
 function PageNumberTextField() {
-  const { value, mixed, state, onReset, onChange } = useAppearanceField("pageNumberText")
-  const { settings, selectedPages, onSettingsChange } = useAppearanceEditor()
+  const { value, state, onReset, onChange } = useAppearanceField("pageNumberText")
   return (
     <Field
       label="Displayed number"
@@ -452,22 +427,13 @@ function PageNumberTextField() {
       <Input
         id="displayed-page-number"
         value={value ?? ""}
-        placeholder={mixed ? "Mixed" : "Automatic"}
+        placeholder={value === undefined ? "Mixed" : "Automatic"}
         maxLength={24}
         onChange={(event) => {
           const text = event.target.value
           if (!isPageNumberTextSupported(text)) return
           if (text) onChange(text)
-          else
-            onSettingsChange(
-              "pageAppearanceOverrides",
-              updateSelectedAppearance(
-                settings.pageAppearanceOverrides,
-                selectedPages,
-                "pageNumberText",
-                undefined,
-              ),
-            )
+          else onReset?.()
         }}
       />
     </Field>
@@ -475,32 +441,19 @@ function PageNumberTextField() {
 }
 
 function NumberFontField() {
-  const { value, mixed, state, onReset, onChange } = useAppearanceField("numberFont")
-  const selectedFont = value === undefined ? undefined : getNumberFont(value)
+  const { value, state, onReset, onChange } = useAppearanceField("numberFont")
   return (
     <Field label="Font" htmlFor="number-font" state={state} onReset={onReset}>
-      <Select value={value ?? ""} onValueChange={onChange}>
-        <SelectTrigger id="number-font" className="w-full bg-card" aria-label="Page number font">
-          <SelectValue placeholder="Mixed">
-            {mixed ? (
-              "Mixed"
-            ) : (
-              <span className="text-base" style={{ fontFamily: selectedFont?.value }}>
-                {selectedFont?.label} (1 2 3)
-              </span>
-            )}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          {numberFonts.map((font) => (
-            <SelectItem value={font.value} textValue={`${font.label} (1 2 3)`} key={font.value}>
-              <span className="text-base" style={{ fontFamily: font.value }}>
-                {font.label} (1 2 3)
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <SelectControl
+        id="number-font"
+        ariaLabel="Page number font"
+        value={value}
+        options={Object.fromEntries(
+          numberFonts.map((font) => [font.value, `${font.label} (1 2 3)`]),
+        )}
+        optionStyle={(fontFamily) => ({ fontFamily })}
+        onChange={onChange}
+      />
     </Field>
   )
 }
@@ -513,7 +466,8 @@ function NumberStyleField({
   label: string
 }) {
   const id = useId()
-  const { value, mixed, state, onReset, onChange } = useAppearanceField(setting)
+  const { value, state, onReset, onChange } = useAppearanceField(setting)
+  const mixed = value === undefined
   return (
     <Field label={label} htmlFor={id} state={state} onReset={onReset}>
       <Button
@@ -696,6 +650,10 @@ const sudokuDifficultyOptions = { easy: "Easy", medium: "Medium", hard: "Hard" }
   string
 >
 
+const boardCountOptions = Object.fromEntries(
+  Array.from({ length: SUDOKU_MAX_BOARDS }, (_, index) => [String(index + 1), String(index + 1)]),
+)
+
 function SudokuControls({
   settings,
   selectedPages,
@@ -721,7 +679,6 @@ function SudokuControls({
         <SelectControl
           id="sudoku-difficulty"
           value={difficulty}
-          mixed={difficulty === undefined}
           options={sudokuDifficultyOptions}
           onChange={(value) =>
             onEdit({ type: "difficulty", difficulty: value as SudokuDifficulty })
@@ -732,8 +689,7 @@ function SudokuControls({
         <SelectControl
           id="sudoku-board-count"
           value={count}
-          mixed={count === undefined}
-          options={{ "1": "1", "2": "2", "3": "3", "4": "4", "5": "5", "6": "6" }}
+          options={boardCountOptions}
           onChange={(value) => onEdit({ type: "count", count: Number(value) })}
         />
       </Field>
@@ -851,15 +807,7 @@ function PageTab(props: PagePropertiesProps) {
               <SelectControl
                 id="page-template"
                 value={template}
-                mixed={template === undefined}
-                options={{
-                  default: "Default page",
-                  title: "Title page",
-                  "handwriting-index": "Index page (handwriting)",
-                  index: "Index page",
-                  sudoku: "Sudoku",
-                  "sudoku-solution": "Sudoku solutions",
-                }}
+                options={templateLabels}
                 onChange={(value) =>
                   applyContentChange(() =>
                     changeSelectedTemplate(

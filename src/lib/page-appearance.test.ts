@@ -1,20 +1,14 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { resetSelectedAppearance, updateSelectedAppearance } from "./page-editing.ts"
 import {
   countPageAppearanceOverrides,
-  initialSettings,
   isPageAppearanceKey,
   type PageAppearanceOverride,
-  resetPageAppearanceOverride,
   resolvePageAppearance,
-  type Settings,
-  setPageAppearanceOverride,
   setPageAppearanceSettingOverride,
 } from "./settings.ts"
-
-function makeSettings(settings: Partial<Settings> = {}): Settings {
-  return { ...initialSettings, pageAppearanceOverrides: {}, customPages: {}, ...settings }
-}
+import { makeSettings } from "./test-helpers.ts"
 
 test("resolves every printable page appearance override", () => {
   const override: PageAppearanceOverride = {
@@ -63,8 +57,8 @@ test("counts sparse appearance overrides for a logical page", () => {
 
 test("stores only the changed field and merges updates without mutation", () => {
   const original = { 3: { pattern: "lines" as const } }
-  const withMargin = setPageAppearanceOverride(original, 2, "margin", 15)
-  const withColor = setPageAppearanceOverride(withMargin, 2, "lineColor", "#123456")
+  const withMargin = updateSelectedAppearance(original, [2], "margin", 15)
+  const withColor = updateSelectedAppearance(withMargin, [2], "lineColor", "#123456")
 
   assert.equal(original[3].pattern, "lines")
   assert.equal(Object.hasOwn(original, 2), false)
@@ -142,7 +136,7 @@ test("reset removes only the selected page override", () => {
     2: { margin: 18, pageNumberText: "iv" },
     3: { pattern: "blank" as const },
   }
-  const reset = resetPageAppearanceOverride(overrides, 2)
+  const reset = resetSelectedAppearance(overrides, [2])
 
   assert.deepEqual(reset, { 3: { pattern: "blank" } })
   assert.equal(overrides[2].margin, 18)

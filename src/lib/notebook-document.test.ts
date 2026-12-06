@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { createNotebookDocument, createNotebookDocumentKernel } from "./notebook-document.ts"
+import { createNotebookDocument } from "./notebook-document.ts"
 import { initialSettings, type Settings } from "./settings.ts"
 
 const base: Settings = {
@@ -44,29 +44,18 @@ test("creates full-sheet and two-up yotsume documents", () => {
   assert.equal(twoUp.totalPages, 8)
 })
 
-test("reuses construction identities while deriving current punch and guide settings", () => {
-  const kernel = createNotebookDocumentKernel(base)
-  const original = createNotebookDocument(base, kernel)
-  const appearance = createNotebookDocument({ ...base, pattern: "blank" as const }, kernel)
-  const punch = createNotebookDocument(
-    {
-      ...base,
-      punchHolePlacement: "separate" as const,
-      bindingEdge: "right" as const,
-      punchHoleEndInset: 24,
-      punchHoleDiameter: 6,
-      punchHoleSets: [
-        { id: "punch-set", offset: 30, groups: [{ id: "punch-group", holes: 3, weight: 1 }] },
-      ],
-    },
-    kernel,
-  )
+test("derives current punch and guide settings", () => {
+  const punch = createNotebookDocument({
+    ...base,
+    punchHolePlacement: "separate" as const,
+    bindingEdge: "right" as const,
+    punchHoleEndInset: 24,
+    punchHoleDiameter: 6,
+    punchHoleSets: [
+      { id: "punch-set", offset: 30, groups: [{ id: "punch-group", holes: 3, weight: 1 }] },
+    ],
+  })
 
-  for (const derived of [appearance, punch]) {
-    assert.strictEqual(derived.pageLayout, original.pageLayout)
-    assert.strictEqual(derived.pageSize, original.pageSize)
-    assert.strictEqual(derived.sides, original.sides)
-  }
   assert.equal(punch.punchHoleSets[0].offset, 30)
   assert.deepEqual([...punch.punchHolePages], [])
   assert.deepEqual(
@@ -93,12 +82,10 @@ test("reuses construction identities while deriving current punch and guide sett
   )
 })
 
-test("rebuilds construction values for a structural key change", () => {
-  const original = createNotebookDocumentKernel(base)
-  const changed = createNotebookDocumentKernel({ ...base, paper: "letter" })
+test("rebuilds geometry for a structural change", () => {
+  const original = createNotebookDocument(base)
+  const changed = createNotebookDocument({ ...base, paper: "letter" })
 
-  assert.notStrictEqual(changed.pageLayout, original.pageLayout)
-  assert.notStrictEqual(changed.pageSize, original.pageSize)
   assert.notDeepEqual(changed.pageSize, original.pageSize)
 })
 

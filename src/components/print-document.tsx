@@ -1,6 +1,6 @@
 import { PageSvg } from "@/components/notebook-page"
 import type { PrintPass } from "@/lib/imposition"
-import { createNotebookDocument, createPrintPageViewModel } from "@/lib/notebook-document"
+import type { NotebookDocument } from "@/lib/notebook-document"
 import { createPrintPlan } from "@/lib/print-plan"
 import type { HoleSet } from "@/lib/punch-holes"
 import type { Settings } from "@/lib/settings"
@@ -16,15 +16,14 @@ function PrintPage({
   logicalPage: number
   showPunchHoles: boolean
 }) {
-  const page = createPrintPageViewModel(logicalPage, showPunchHoles)
   return (
     <div className="paper-page">
       <PageSvg
         settings={settings}
         punchHoleSets={punchHoleSets}
-        logicalPage={page.logicalPage}
-        paperColor={page.paperColor}
-        showPunchHoles={page.showPunchHoles}
+        logicalPage={logicalPage}
+        paperColor="none"
+        showPunchHoles={showPunchHoles}
         className="block h-full w-full"
       />
     </div>
@@ -32,15 +31,16 @@ function PrintPage({
 }
 
 export function PrintDocument({
+  document,
   settings,
   pass,
   includeGuide,
 }: {
+  document: NotebookDocument
   settings: Settings
   pass: PrintPass
   includeGuide: boolean
 }) {
-  const document = createNotebookDocument(settings)
   const { paper, layout } = document.pageLayout
   const sides = createPrintPlan(document, settings, pass, includeGuide)
   return (

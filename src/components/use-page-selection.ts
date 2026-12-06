@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import type { ArtworkSelection } from "./artwork-editor"
 
 export function usePageSelection(totalPages: number) {
@@ -11,10 +11,6 @@ export function usePageSelection(totalPages: number) {
     const pages = raw.pages.filter((page) => page <= totalPages)
     return { currentPage, pages: pages.length ? pages : [currentPage] }
   }, [raw, totalPages])
-  useEffect(() => {
-    if (selection.currentPage !== raw.currentPage || selection.pages.length !== raw.pages.length)
-      setSelection(selection)
-  }, [selection, raw])
   function select(pages: number[], currentPage: number) {
     setArtworkSelection(null)
     setSelection({ pages, currentPage })

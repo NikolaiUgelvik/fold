@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from "react"
+import { type CSSProperties, type ReactNode, useId, useState } from "react"
 
 import { Input } from "@/components/ui/input"
 
@@ -65,7 +65,6 @@ export function NumberField({
   max,
   step = 1,
   disabled,
-  mixed = false,
   state,
   onReset,
 }: {
@@ -76,9 +75,9 @@ export function NumberField({
   max: number
   step?: number
   disabled?: boolean
-  mixed?: boolean
 } & FieldMetadata) {
   const id = useId()
+  const mixed = value === undefined
   const [draft, setDraft] = useState<{ text: string; committed: number | undefined } | null>(null)
   const displayValue =
     draft && Object.is(draft.committed, value) ? draft.text : mixed ? "" : (value ?? "")
@@ -119,7 +118,6 @@ export function ColorField({
   label,
   value,
   onChange,
-  mixed = false,
   disabled,
   state,
   onReset,
@@ -127,10 +125,10 @@ export function ColorField({
   label: string
   value: string | undefined
   onChange: (value: string) => void
-  mixed?: boolean
   disabled?: boolean
 } & FieldMetadata) {
   const id = useId()
+  const mixed = value === undefined
 
   return (
     <Field label={label} htmlFor={id} state={state} onReset={onReset}>
@@ -168,7 +166,7 @@ export function SelectControl({
   ariaLabel,
   className = "w-full bg-card",
   disabled = false,
-  mixed = false,
+  optionStyle,
 }: {
   value: string | undefined
   onChange: (value: string) => void
@@ -177,13 +175,14 @@ export function SelectControl({
   ariaLabel?: string
   className?: string
   disabled?: boolean
-  mixed?: boolean
+  optionStyle?: (value: string) => CSSProperties
 }) {
+  const mixed = value === undefined
   return (
     <select
       id={id}
       className={`h-9 rounded-md border border-input px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 ${className}`}
-      value={mixed ? "" : value}
+      value={value ?? ""}
       aria-label={ariaLabel}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
@@ -194,7 +193,7 @@ export function SelectControl({
         </option>
       )}
       {Object.entries(options).map(([optionValue, label]) => (
-        <option value={optionValue} key={optionValue}>
+        <option value={optionValue} key={optionValue} style={optionStyle?.(optionValue)}>
           {label}
         </option>
       ))}
@@ -208,7 +207,6 @@ export function CheckboxField({
   title,
   description,
   className = "",
-  mixed = false,
   disabled,
   state,
   onReset,
@@ -218,9 +216,9 @@ export function CheckboxField({
   title: string
   description: string
   className?: string
-  mixed?: boolean
   disabled?: boolean
 } & FieldMetadata) {
+  const mixed = checked === undefined
   return (
     <div className={`grid gap-1.5 ${className}`}>
       <label className="flex cursor-pointer items-start gap-2 rounded-md border bg-card p-3 text-sm text-card-foreground">

@@ -1,5 +1,6 @@
 import { normalizeArtwork } from "./artwork.ts"
 import type { CustomPage } from "./custom-pages.ts"
+import type { Workspace } from "./editor-history.ts"
 import type { Binding } from "./imposition.ts"
 import { type Orientation, type PaperId, paperSizes } from "./paper.ts"
 import type { BindingEdge, HoleGroup, PunchHolePlacement } from "./punch-holes.ts"
@@ -13,9 +14,32 @@ import {
 } from "./settings.ts"
 import { isSudokuBoards, isSudokuSolutionBoards } from "./sudoku.ts"
 import { type SudokuDifficulty, sudokuDifficulties } from "./sudoku-difficulty.ts"
+import {
+  isFiniteNumber,
+  isRecord,
+  normalizeAppearanceValue,
+  strictBoolean,
+  strictEnum,
+  strictHexColor,
+  strictNumber,
+} from "./validators.ts"
 
 export const PROJECT_STORAGE_KEY = "fold.projects.v1"
 export const PROJECT_NAME_MAX = 60
+export const DEFAULT_WORKSPACE_NAME = "Untitled notebook"
+
+export function freshWorkspace(): Workspace {
+  return { name: DEFAULT_WORKSPACE_NAME, settings: initialSettings }
+}
+
+export function copyNameFor(name: string) {
+  return `${name.slice(0, PROJECT_NAME_MAX - 5)} copy`
+}
+
+export function projectIndex(projects: readonly StoredProject[], name: string) {
+  const key = name.trim().toLowerCase()
+  return projects.findIndex((project) => project.name.toLowerCase() === key)
+}
 
 export interface StoredProject {
   name: string
@@ -40,92 +64,7 @@ const punchHolePlacementValues: readonly PunchHolePlacement[] = [
   "separate",
 ]
 const bindingEdgeValues: readonly BindingEdge[] = ["left", "right"]
-const patternValues: readonly PageAppearance["pattern"][] = [
-  "dots",
-  "cross",
-  "lines",
-  "grid",
-  "graph",
-  "fourLine",
-  "slant",
-  "blank",
-]
-const numberVisibilityValues: readonly PageAppearance["numberVisibility"][] = [
-  "both",
-  "right",
-  "left",
-  "none",
-]
-const numberPositionValues: readonly PageAppearance["numberPosition"][] = ["outer", "center"]
-const overlayPatternValues: readonly PageAppearance["overlayPattern"][] = ["none", "slant"]
 const paperValues: readonly PaperId[] = paperSizes.map((size) => size.id)
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function strictNumber(raw: unknown): number | undefined {
-  return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined
-}
-
-function strictBoolean(raw: unknown): boolean | undefined {
-  return typeof raw === "boolean" ? raw : undefined
-}
-
-function strictHexColor(raw: unknown): string | undefined {
-  return typeof raw === "string" && /^#[0-9a-fA-F]{6}$/.test(raw) ? raw : undefined
-}
-
-function strictEnum<T extends string>(raw: unknown, allowed: readonly string[]): T | undefined {
-  return typeof raw === "string" && allowed.includes(raw) ? (raw as T) : undefined
-}
-
-// One strict validator per PageAppearance key: base settings apply the
-// initialSettings fallback, page overrides keep only valid keys.
-const appearanceValueValidators: {
-  [Key in keyof PageAppearance]: (raw: unknown) => PageAppearance[Key] | undefined
-} = {
-  pattern: (raw) => strictEnum(raw, patternValues),
-  overlayPattern: (raw) => strictEnum(raw, overlayPatternValues),
-  numberVisibility: (raw) => strictEnum(raw, numberVisibilityValues),
-  numberPosition: (raw) => strictEnum(raw, numberPositionValues),
-  dotColor: strictHexColor,
-  crossColor: strictHexColor,
-  lineColor: strictHexColor,
-  graphMajorColor: strictHexColor,
-  borderColor: strictHexColor,
-  numberColor: strictHexColor,
-  graphCompleteBlocks: strictBoolean,
-  numberBold: strictBoolean,
-  numberItalic: strictBoolean,
-  numberFont: (raw) => (typeof raw === "string" && raw.trim() !== "" ? raw : undefined),
-  dotSize: strictNumber,
-  dotSpacing: strictNumber,
-  dotMajorEvery: strictNumber,
-  dotMajorSize: strictNumber,
-  crossHorizontalLength: strictNumber,
-  crossVerticalLength: strictNumber,
-  crossSpacing: strictNumber,
-  crossLineWidth: strictNumber,
-  lineWidth: strictNumber,
-  lineSpacing: strictNumber,
-  fourLineGap: strictNumber,
-  slantAngle: strictNumber,
-  graphMajorEvery: strictNumber,
-  graphMajorLineWidth: strictNumber,
-  margin: strictNumber,
-  gutterMargin: strictNumber,
-  borderWidth: strictNumber,
-  numberFontSize: strictNumber,
-}
-
-function normalizeAppearanceValue(
-  key: keyof PageAppearance,
-  raw: unknown,
-): PageAppearance[keyof PageAppearance] | undefined {
-  if (!(key in appearanceValueValidators)) throw new Error(`Unhandled page appearance key: ${key}`)
-  return appearanceValueValidators[key](raw)
-}
 
 function normalizePageAppearance(raw: Record<string, unknown>): PageAppearance {
   const result: Partial<Record<keyof PageAppearance, unknown>> = {}
@@ -137,7 +76,7 @@ function normalizePageAppearance(raw: Record<string, unknown>): PageAppearance {
 }
 
 function numericPageEntries(raw: unknown): Array<[number, unknown]> {
-  if (!isPlainObject(raw)) return []
+  if (!isRecord(raw)) return []
   const entries: Array<[number, unknown]> = []
   for (const [key, value] of Object.entries(raw)) {
     const page = Number(key)
@@ -199,7 +138,7 @@ function normalizeCustomPage(value: Record<string, unknown>): CustomPage | null 
 function normalizeCustomPages(raw: unknown): Record<number, CustomPage> {
   const result: Record<number, CustomPage> = {}
   for (const [page, value] of numericPageEntries(raw)) {
-    if (!isPlainObject(value)) continue
+    if (!isRecord(value)) continue
     const customPage = normalizeCustomPage(value)
     if (customPage) result[page] = customPage
   }
@@ -212,7 +151,7 @@ const overrideExtraValidators = {
 }
 
 function normalizeAppearanceOverride(raw: unknown): PageAppearanceOverride {
-  if (!isPlainObject(raw)) return {}
+  if (!isRecord(raw)) return {}
   const override: Record<string, unknown> = {}
   for (const key of Object.keys(raw)) {
     if (key === "numberVisible" || key === "pageNumberText") {
@@ -238,11 +177,11 @@ function normalizePageAppearanceOverrides(raw: unknown): Settings["pageAppearanc
 }
 
 function normalizeHoleGroup(raw: unknown): (HoleGroup & { id: string }) | null {
-  if (!isPlainObject(raw)) return null
+  if (!isRecord(raw)) return null
   const { id, holes, weight } = raw
   if (typeof id !== "string" || id === "") return null
-  if (typeof holes !== "number" || !Number.isFinite(holes)) return null
-  if (typeof weight !== "number" || !Number.isFinite(weight)) return null
+  if (!isFiniteNumber(holes)) return null
+  if (!isFiniteNumber(weight)) return null
   return { id, holes, weight }
 }
 
@@ -250,10 +189,10 @@ function normalizePunchHoleSets(raw: unknown): IdentifiedHoleSet[] {
   if (!Array.isArray(raw)) return initialSettings.punchHoleSets
   const sets: IdentifiedHoleSet[] = []
   raw.forEach((entry) => {
-    if (!isPlainObject(entry)) return
+    if (!isRecord(entry)) return
     const { id, offset, groups } = entry
     if (typeof id !== "string" || id === "") return
-    if (typeof offset !== "number" || !Number.isFinite(offset)) return
+    if (!isFiniteNumber(offset)) return
     if (!Array.isArray(groups)) return
     const normalizedGroups = groups
       .map((group) => normalizeHoleGroup(group))
@@ -277,7 +216,7 @@ function normalizePunchHoleSets(raw: unknown): IdentifiedHoleSet[] {
 }
 
 export function normalizeStoredSettings(raw: unknown): Settings | null {
-  if (!isPlainObject(raw)) return null
+  if (!isRecord(raw)) return null
   return {
     ...normalizePageAppearance(raw),
     binding: strictEnum<Binding>(raw.binding, bindingValues) ?? initialSettings.binding,
@@ -307,18 +246,14 @@ export function normalizeStoredSettings(raw: unknown): Settings | null {
 }
 
 function isStoredProject(value: unknown): value is StoredProject {
-  if (!isPlainObject(value)) return false
-  return (
-    typeof value.name === "string" &&
-    typeof value.savedAt === "number" &&
-    Number.isFinite(value.savedAt)
-  )
+  if (!isRecord(value)) return false
+  return typeof value.name === "string" && isFiniteNumber(value.savedAt)
 }
 
 function readStore(storage: Storage): ProjectStore {
   try {
     const parsed: unknown = JSON.parse(storage.getItem(PROJECT_STORAGE_KEY) ?? "")
-    if (!isPlainObject(parsed) || parsed.version !== 1 || !Array.isArray(parsed.projects)) {
+    if (!isRecord(parsed) || parsed.version !== 1 || !Array.isArray(parsed.projects)) {
       return { version: 1, projects: [] }
     }
     return { version: 1, projects: parsed.projects.filter(isStoredProject) }
@@ -347,7 +282,7 @@ export function saveProject(
 ): ProjectResult<StoredProject> {
   const trimmed = name.trim()
   if (trimmed.length === 0 || trimmed.length > PROJECT_NAME_MAX) {
-    return { ok: false, error: "Project names need 1–60 characters." }
+    return { ok: false, error: `Project names need 1–${PROJECT_NAME_MAX} characters.` }
   }
 
   const entry: StoredProject = {
@@ -356,10 +291,7 @@ export function saveProject(
     settings: structuredClone(settings),
   }
   const store = readStore(storage)
-  const normalizedName = trimmed.toLowerCase()
-  const existingIndex = store.projects.findIndex(
-    (project) => project.name.toLowerCase() === normalizedName,
-  )
+  const existingIndex = projectIndex(store.projects, trimmed)
   if (existingIndex >= 0) store.projects[existingIndex] = entry
   else store.projects.push(entry)
 
@@ -376,10 +308,8 @@ export function loadProject(
   name: string,
   storage: Storage = globalThis.localStorage,
 ): ProjectResult<Settings> {
-  const normalizedName = name.trim().toLowerCase()
-  const project = readStore(storage).projects.find(
-    (candidate) => candidate.name.toLowerCase() === normalizedName,
-  )
+  const { projects } = readStore(storage)
+  const project = projects[projectIndex(projects, name)]
   if (!project) return { ok: false, error: "Project not found." }
 
   const settings = normalizeStoredSettings(project.settings)
@@ -391,10 +321,7 @@ export function loadProject(
 
 export function deleteProject(name: string, storage: Storage = globalThis.localStorage): boolean {
   const store = readStore(storage)
-  const normalizedName = name.trim().toLowerCase()
-  const index = store.projects.findIndex(
-    (candidate) => candidate.name.toLowerCase() === normalizedName,
-  )
+  const index = projectIndex(store.projects, name)
   if (index < 0) return false
   store.projects.splice(index, 1)
   return writeStore(storage, store)

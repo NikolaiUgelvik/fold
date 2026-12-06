@@ -1,6 +1,7 @@
 import * as THREE from "three"
 
 import type { PageMetrics, PageSurface, PageTextRun } from "@/lib/page-surface"
+import { SUDOKU_MAX_BOARDS } from "@/lib/sudoku"
 import { SUDOKU_BOX_WIDTH, SUDOKU_LINE_WIDTH } from "@/lib/sudoku-layout"
 
 const ATLAS_SIZE = 2048
@@ -59,7 +60,7 @@ uniform float uIndexLineEnd;
 uniform vec3 uIndexLineColor;
 uniform sampler2D uHandwritingLines;
 uniform int uHandwritingLineCount;
-uniform vec3 uSudokuBoards[6];
+uniform vec3 uSudokuBoards[${SUDOKU_MAX_BOARDS}];
 uniform int uSudokuBoardCount;
 uniform vec2 uSudokuLineWidths;
 uniform vec3 uSudokuColor;
@@ -290,13 +291,6 @@ function boundsAsVector4(bounds: { x: number; y: number; width: number; height: 
   return new THREE.Vector4(bounds?.x ?? 0, bounds?.y ?? 0, bounds?.width ?? 0, bounds?.height ?? 0)
 }
 
-function slantOverlayValue(
-  customPage: PageMetrics["customPage"],
-  overlayPattern: "none" | "slant",
-) {
-  return !customPage && overlayPattern === "slant" ? 1 : 0
-}
-
 function createPageArtMaterial(surface: PageSurface, flipX: boolean, renderSide: THREE.Side) {
   const { appearance, metrics } = surface
   const borderWidth = metrics.customPage ? 0 : appearance.borderWidth
@@ -316,7 +310,9 @@ function createPageArtMaterial(surface: PageSurface, flipX: boolean, renderSide:
       uPageSize: { value: new THREE.Vector2(metrics.pageSize.width, metrics.pageSize.height) },
       uFlipX: { value: flipX ? 1 : 0 },
       uPattern: { value: patternId(surface) },
-      uSlantOverlay: { value: slantOverlayValue(metrics.customPage, appearance.overlayPattern) },
+      uSlantOverlay: {
+        value: !metrics.customPage && appearance.overlayPattern === "slant" ? 1 : 0,
+      },
       uOverlayBounds: { value: boundsAsVector4(metrics.slantOverlayBounds) },
       uPatternBounds: { value: boundsAsVector4(metrics.patternBounds) },
       uMajorBounds: { value: boundsAsVector4(metrics.majorBounds) },
@@ -369,12 +365,14 @@ function createPageArtMaterial(surface: PageSurface, flipX: boolean, renderSide:
       },
       uHandwritingLineCount: { value: surface.handwritingLines.length },
       uSudokuBoards: {
-        value: Array.from({ length: 6 }, (_, index) => {
+        value: Array.from({ length: SUDOKU_MAX_BOARDS }, (_, index) => {
           const board = surface.sudokuBoards[index]
           return new THREE.Vector3(board?.x ?? 0, board?.y ?? 0, board?.size ?? 0)
         }),
       },
-      uSudokuBoardCount: { value: surface.sudokuBoards.length },
+      uSudokuBoardCount: {
+        value: Math.min(surface.sudokuBoards.length, SUDOKU_MAX_BOARDS),
+      },
       uSudokuLineWidths: { value: new THREE.Vector2(SUDOKU_LINE_WIDTH, SUDOKU_BOX_WIDTH) },
       uSudokuColor: { value: new THREE.Color("#30302c") },
     },
@@ -525,6 +523,7 @@ export class TextRunAtlas {
   private cursorX = 0
   private cursorY = 0
   private rowHeight = 0
+  private warnedDropped = false
 
   constructor() {
     this.canvas.width = ATLAS_SIZE
@@ -545,6 +544,7 @@ export class TextRunAtlas {
     this.cursorX = 0
     this.cursorY = 0
     this.rowHeight = 0
+    this.warnedDropped = false
     this.context.clearRect(0, 0, ATLAS_SIZE, ATLAS_SIZE)
     for (const surface of surfaces) {
       for (const run of surface.textRuns) this.add(surface.logicalPage, run)
@@ -597,7 +597,14 @@ export class TextRunAtlas {
     const key = `${logicalPage}:${run.id}`
     if (this.entries.has(key)) return
     const tile = this.packText(run)
-    if (!tile) return
+    if (!tile) {
+      if (!this.warnedDropped) {
+        this.warnedDropped = true
+        // biome-ignore lint/suspicious/noConsole: dropped text needs a visible diagnostic
+        console.warn("Text atlas is full or a text run is too large; some text is not drawn.")
+      }
+      return
+    }
 
     const textWidth = tile.contentWidth / ATLAS_PIXELS_PER_MILLIMETER
     const textLeft =

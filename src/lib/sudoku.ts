@@ -169,10 +169,6 @@ export function generateSudokuWithSolution(difficulty: SudokuDifficulty): {
   throw new Error(`Could not generate a ${difficulty} puzzle. Try again.`)
 }
 
-export function generateSudoku(difficulty: SudokuDifficulty): string {
-  return generateSudokuWithSolution(difficulty).puzzle
-}
-
 // Backtracks to the first valid completion; generated puzzles have exactly one.
 export function solveSudoku(puzzle: string): string | null {
   const board = new Uint8Array(81)
@@ -185,12 +181,14 @@ export function solveSudoku(puzzle: string): string | null {
   return solved === 1 ? board.join("") : null
 }
 
+export const SUDOKU_MAX_BOARDS = 6
+
 // Iteration also rejects sparse arrays instead of silently skipping their holes.
 function isSudokuBoardList(
   value: unknown,
   validBoard: (board: string) => boolean,
 ): value is string[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 6) return false
+  if (!Array.isArray(value) || value.length < 1 || value.length > SUDOKU_MAX_BOARDS) return false
   for (const board of value) {
     if (typeof board !== "string" || !validBoard(board)) return false
   }

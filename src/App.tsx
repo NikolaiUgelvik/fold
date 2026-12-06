@@ -22,16 +22,17 @@ import { ensureArtworkLoaded } from "@/lib/artwork-assets"
 import type { Workspace } from "@/lib/editor-history"
 import { ensurePageNumberFontsLoaded } from "@/lib/font-loading"
 import { getPrintPages, type PrintPass } from "@/lib/imposition"
-import {
-  createNotebookDocument,
-  createNotebookDocumentKernel,
-  type NotebookDocument,
-} from "@/lib/notebook-document"
-import { type PunchHolePlacement, usesSeparatePunchGuide } from "@/lib/punch-holes"
+import { createNotebookDocument, type NotebookDocument } from "@/lib/notebook-document"
+import type { PunchHolePlacement } from "@/lib/punch-holes"
 import type { Settings } from "@/lib/settings"
 import { useWorkspace } from "@/lib/use-workspace"
 
-type PrintSnapshot = { settings: Settings; pass: PrintPass; includeGuide: boolean }
+type PrintSnapshot = {
+  document: NotebookDocument
+  settings: Settings
+  pass: PrintPass
+  includeGuide: boolean
+}
 type MobilePanel = "pages" | "edit" | "setup"
 
 function usePrintExport(settings: Settings, notebook: NotebookDocument) {
@@ -59,7 +60,8 @@ function usePrintExport(settings: Settings, notebook: NotebookDocument) {
         ensureArtworkLoaded(settings.artwork, pages),
         ensurePageNumberFontsLoaded(window.document.fonts, settings, pages),
       ])
-      if (request === requestId.current) setSnapshot({ settings, pass, includeGuide })
+      if (request === requestId.current)
+        setSnapshot({ document: notebook, settings, pass, includeGuide })
     } catch (error) {
       if (request === requestId.current)
         setError(
@@ -78,31 +80,6 @@ function usePrintExport(settings: Settings, notebook: NotebookDocument) {
     setError(null)
   }
   return { snapshot, busy, error, print, cancel }
-}
-
-function useNotebook(settings: Settings) {
-  const kernel = useMemo(
-    () =>
-      createNotebookDocumentKernel({
-        binding: settings.binding,
-        paper: settings.paper,
-        yotsumeOrientation: settings.yotsumeOrientation,
-        yotsumeTwoUp: settings.yotsumeTwoUp,
-        cutAndFold: settings.cutAndFold,
-        signatures: settings.signatures,
-        sheets: settings.sheets,
-      }),
-    [
-      settings.binding,
-      settings.paper,
-      settings.yotsumeOrientation,
-      settings.yotsumeTwoUp,
-      settings.cutAndFold,
-      settings.signatures,
-      settings.sheets,
-    ],
-  )
-  return useMemo(() => createNotebookDocument(settings, kernel), [settings, kernel])
 }
 
 function MobileNavigation({
@@ -162,17 +139,38 @@ function WorkspaceNotice({
   )
 }
 
+type Dialog = "setup" | "projects" | "print" | null
+
+function isModal(dialog: Dialog) {
+  return dialog === "projects" || dialog === "print"
+}
+
+function historyAction(event: KeyboardEvent): "undo" | "redo" | null {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return null
+  const key = event.key.toLowerCase()
+  if (key === "y" || (key === "z" && event.shiftKey)) return "redo"
+  return key === "z" ? "undo" : null
+}
+
+function isTextEntry(target: EventTarget) {
+  return (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement && !["checkbox", "radio"].includes(target.type))
+  )
+}
+
 function App() {
   const workspace = useWorkspace()
   const { settings } = workspace
-  const notebook = useNotebook(settings)
+  const notebook = useMemo(() => createNotebookDocument(settings), [settings])
   const selection = usePageSelection(notebook.totalPages)
   const printing = usePrintExport(settings, notebook)
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("edit")
   const [sheetHeight, setSheetHeight] = useState(48)
-  const [dialog, setDialog] = useState<"setup" | "projects" | "print" | null>(null)
+  const [dialog, setDialog] = useState<Dialog>(null)
   const [previewPunchGuide, setPreviewPunchGuide] = useState(false)
   const [noticeDismissed, setNoticeDismissed] = useState(false)
+  const modal = isModal(dialog)
   const {
     artworkSelection,
     setArtworkSelection,
@@ -187,7 +185,7 @@ function App() {
   }
   function changePunchHolePlacement(placement: PunchHolePlacement) {
     workspace.updateSettings("punchHolePlacement", placement)
-    setPreviewPunchGuide(usesSeparatePunchGuide(placement))
+    setPreviewPunchGuide(placement === "separate")
   }
   function openWorkspace(next: Workspace) {
     workspace.open(next)
@@ -204,22 +202,15 @@ function App() {
     setDialog(null)
   }
   function focusEdit(event: FocusEvent) {
-    if (["projects", "print"].includes(dialog ?? "")) return
-    if (
-      event.target instanceof HTMLTextAreaElement ||
-      (event.target instanceof HTMLInputElement &&
-        !["checkbox", "radio"].includes(event.target.type))
-    )
-      workspace.beginEdit()
+    if (modal) return
+    if (isTextEntry(event.target)) workspace.beginEdit()
   }
   function undoShortcut(event: KeyboardEvent) {
-    if (["projects", "print"].includes(dialog ?? "")) return
-    if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-    const key = event.key.toLowerCase()
-    if (!["z", "y"].includes(key)) return
+    if (modal) return
+    const action = historyAction(event)
+    if (!action) return
     event.preventDefault()
-    const redo = event.shiftKey || key === "y"
-    ;(redo ? workspace.redo : workspace.undo)()
+    ;(action === "redo" ? workspace.redo : workspace.undo)()
     workspace.beginEdit()
   }
 

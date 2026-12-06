@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react"
 
-import { artworkPlacements, replaceArtworkPlacements } from "@/components/artwork-editing"
+import { artworkBoundsFor, updatePlacements } from "@/components/artwork-editing"
 import type { ArtworkEditorProps } from "@/components/artwork-editor"
 import { Field } from "@/components/form-controls"
 import { Input } from "@/components/ui/input"
@@ -12,7 +12,6 @@ import {
   fitArtwork,
 } from "@/lib/artwork"
 import { importArtwork } from "@/lib/artwork-assets"
-import { createPageSurface } from "@/lib/page-surface"
 
 function importError(file: File, reason: unknown) {
   const message = reason instanceof Error ? reason.message : "Could not load this image."
@@ -82,48 +81,40 @@ export function ArtworkImport(
     const scope = uploadScope.current
     setUploading(true)
     setError("")
-    const results = await Promise.allSettled(files.map(importArtwork))
-    if (scope !== uploadScope.current) return
-    const current = latest.current
-    const currentBounds = createPageSurface(
-      current.settings,
-      current.currentPage,
-      [],
-      false,
-    ).artworkBounds
-    if (currentBounds.width <= 0 || currentBounds.height <= 0) {
-      setError("The current margins leave no room for artwork. Reduce them and import again.")
-      setUploading(false)
-      return
-    }
-    const { assets, added, errors } = collectImportedArtwork(
-      current.settings.artwork,
-      files,
-      results,
-      currentBounds,
-    )
-    if (added.length) {
-      const existing = artworkPlacements(
+    try {
+      const results = await Promise.allSettled(files.map(importArtwork))
+      if (scope !== uploadScope.current) return
+      const current = latest.current
+      const currentBounds = artworkBoundsFor(current.settings, current.currentPage)
+      if (currentBounds.width <= 0 || currentBounds.height <= 0) {
+        setError("The current margins leave no room for artwork. Reduce them and import again.")
+        return
+      }
+      const { assets, added, errors } = collectImportedArtwork(
         current.settings.artwork,
-        current.currentPage,
-        current.editingDefaults,
+        files,
+        results,
+        currentBounds,
       )
-      current.onSettingsChange(
-        "artwork",
-        replaceArtworkPlacements(
-          { ...current.settings.artwork, assets },
-          current.currentPage,
-          current.editingDefaults,
-          [...existing, ...added],
-        ),
-      )
-      current.onArtworkSelectionChange({
-        id: added[added.length - 1].id,
-        global: current.editingDefaults,
-      })
+      if (added.length) {
+        current.onSettingsChange(
+          "artwork",
+          updatePlacements(
+            { ...current.settings.artwork, assets },
+            current.currentPage,
+            current.editingDefaults,
+            (existing) => [...existing, ...added],
+          ),
+        )
+        current.onArtworkSelectionChange({
+          id: added[added.length - 1].id,
+          global: current.editingDefaults,
+        })
+      }
+      setError(errors.join(" "))
+    } finally {
+      setUploading(false)
     }
-    setError(errors.join(" "))
-    setUploading(false)
   }
 
   return (

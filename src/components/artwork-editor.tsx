@@ -1,9 +1,8 @@
-import { artworkPlacements, replaceArtworkPlacements } from "@/components/artwork-editing"
+import { artworkBoundsFor, artworkPlacements, updatePlacements } from "@/components/artwork-editing"
 import { ArtworkImport } from "@/components/artwork-import"
 import { CheckboxField, FieldRow, NumberField } from "@/components/form-controls"
 import { Button } from "@/components/ui/button"
 import { type Artwork, type ArtworkPlacement, fitArtwork, pruneArtwork } from "@/lib/artwork"
-import { createPageSurface } from "@/lib/page-surface"
 import type { Settings, SettingsUpdate } from "@/lib/settings"
 
 export type ArtworkSelection = { id: string; global: boolean } | null
@@ -18,6 +17,8 @@ export type ArtworkEditorProps = {
   onArtworkAspectRatioLockChange: (locked: boolean) => void
   onSettingsChange: SettingsUpdate
 }
+
+const round3 = (value: number) => Math.round(value * 1000) / 1000
 
 function ArtworkList({
   artwork,
@@ -96,7 +97,7 @@ function ArtworkGeometry({
           <NumberField
             key={key}
             label={`${key.toUpperCase()} (mm)`}
-            value={Math.round(placement[key] * 1000) / 1000}
+            value={round3(placement[key])}
             min={-extent}
             max={extent}
             step={0.1}
@@ -109,7 +110,7 @@ function ArtworkGeometry({
           <NumberField
             key={key}
             label={`${key === "width" ? "Width" : "Height"} (mm)`}
-            value={Math.round(placement[key] * 1000) / 1000}
+            value={round3(placement[key])}
             min={0.1}
             max={extent}
             step={0.1}
@@ -125,7 +126,7 @@ function ArtworkGeometry({
       />
       <NumberField
         label="Rotation (degrees clockwise)"
-        value={Math.round(placement.rotation * 1000) / 1000}
+        value={round3(placement.rotation)}
         min={-360}
         max={360}
         step={0.1}
@@ -166,11 +167,8 @@ function SelectedArtworkEditor(
   function replaceSelected(next: ArtworkPlacement) {
     onSettingsChange(
       "artwork",
-      replaceArtworkPlacements(
-        artwork,
-        currentPage,
-        selection.global,
-        placements.map((item) => (item.id === selection.id ? next : item)),
+      updatePlacements(artwork, currentPage, selection.global, (items) =>
+        items.map((item) => (item.id === selection.id ? next : item)),
       ),
     )
   }
@@ -179,11 +177,8 @@ function SelectedArtworkEditor(
     onSettingsChange(
       "artwork",
       pruneArtwork(
-        replaceArtworkPlacements(
-          artwork,
-          currentPage,
-          selection.global,
-          placements.filter((item) => item.id !== selection.id),
+        updatePlacements(artwork, currentPage, selection.global, (items) =>
+          items.filter((item) => item.id !== selection.id),
         ),
       ),
     )
@@ -195,11 +190,13 @@ function SelectedArtworkEditor(
       { ...placement, id: crypto.randomUUID(), x: placement.x + 3, y: placement.y + 3 },
       bounds,
     )
-    const next = [...placements]
-    next.splice(selectedIndex + 1, 0, copy)
     onSettingsChange(
       "artwork",
-      replaceArtworkPlacements(artwork, currentPage, selection.global, next),
+      updatePlacements(artwork, currentPage, selection.global, (items) => [
+        ...items.slice(0, selectedIndex + 1),
+        copy,
+        ...items.slice(selectedIndex + 1),
+      ]),
     )
     onArtworkSelectionChange({ id: copy.id, global: selection.global })
   }
@@ -207,22 +204,20 @@ function SelectedArtworkEditor(
   function reorderSelected(direction: -1 | 1) {
     const targetIndex = selectedIndex + direction
     if (targetIndex < 0 || targetIndex >= placements.length) return
-    const next = [...placements]
-    next.splice(selectedIndex, 1)
-    next.splice(targetIndex, 0, storedPlacement)
     onSettingsChange(
       "artwork",
-      replaceArtworkPlacements(artwork, currentPage, selection.global, next),
+      updatePlacements(artwork, currentPage, selection.global, (items) => {
+        const next = items.filter((_, index) => index !== selectedIndex)
+        next.splice(targetIndex, 0, storedPlacement)
+        return next
+      }),
     )
   }
 
   function promoteSelected() {
     if (selection.global) return
-    const next = replaceArtworkPlacements(
-      artwork,
-      currentPage,
-      false,
-      placements.filter((item) => item.id !== selection.id),
+    const next = updatePlacements(artwork, currentPage, false, (items) =>
+      items.filter((item) => item.id !== selection.id),
     )
     onSettingsChange("artwork", { ...next, global: [...next.global, placement] })
     onArtworkSelectionChange({ id: placement.id, global: true })
@@ -287,7 +282,7 @@ function SelectedArtworkEditor(
 export function ArtworkEditor(props: ArtworkEditorProps) {
   const { settings, currentPage, editingDefaults } = props
   const artwork = settings.artwork
-  const bounds = createPageSurface(settings, currentPage, [], false).artworkBounds
+  const bounds = artworkBoundsFor(settings, currentPage)
   const hasRoom = bounds.width > 0 && bounds.height > 0
 
   return (

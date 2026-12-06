@@ -7,10 +7,6 @@ export type PunchHolePlacement =
   | "signature-front"
   | "signature-back"
   | "separate"
-export function usesSeparatePunchGuide(placement: PunchHolePlacement) {
-  return placement === "separate"
-}
-
 export interface HoleGroup {
   holes: number
   weight: number
@@ -30,10 +26,6 @@ export function showsPunchHoles(
     (placement === "signature-front" && side.sheet === 1 && side.side === "front") ||
     (placement === "signature-back" && side.sheet === lastSheet && side.side === "back")
   )
-}
-
-export function getActivePunchHoleSets<T extends HoleSet>(sets: T[], folded: boolean) {
-  return folded ? sets.slice(0, 1) : sets
 }
 
 export function getPageBindingEdge(

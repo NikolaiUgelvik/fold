@@ -5,10 +5,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Workspace } from "@/lib/editor-history"
 import {
+  copyNameFor,
+  DEFAULT_WORKSPACE_NAME,
   deleteProject,
+  freshWorkspace,
   listProjects,
   loadProject,
   PROJECT_NAME_MAX,
+  projectIndex,
   type StoredProject,
   saveProject,
 } from "@/lib/project-storage"
@@ -27,7 +31,7 @@ function useProjectCopies({
   onOpen,
   onSaved,
 }: Parameters<typeof ProjectsPanel>[0]) {
-  const [copyName, setCopyName] = useState(`${name.slice(0, PROJECT_NAME_MAX - 5)} copy`)
+  const [copyName, setCopyName] = useState(copyNameFor(name))
   const [projects, setProjects] = useState<StoredProject[]>(() => {
     try {
       return listProjects()
@@ -40,7 +44,7 @@ function useProjectCopies({
   const [deleting, setDeleting] = useState<string | null>(null)
   const needsProtection =
     hasChanges ||
-    (!(settings === initialSettings && name === "Untitled notebook") &&
+    (!(settings === initialSettings && name === DEFAULT_WORKSPACE_NAME) &&
       !projects.some(
         (project) =>
           project.name === name && JSON.stringify(project.settings) === JSON.stringify(settings),
@@ -49,7 +53,7 @@ function useProjectCopies({
   function handleSaveCopy() {
     try {
       const trimmed = copyName.trim()
-      if (listProjects().some((project) => project.name.toLowerCase() === trimmed.toLowerCase())) {
+      if (projectIndex(listProjects(), trimmed) >= 0) {
         setStatus({
           text: "A saved copy already has this name. Choose a new name; existing copies will not be overwritten.",
           error: true,
@@ -63,7 +67,7 @@ function useProjectCopies({
       }
       setProjects(listProjects())
       onSaved(result.value.name)
-      setCopyName(`${result.value.name.slice(0, PROJECT_NAME_MAX - 5)} copy`)
+      setCopyName(copyNameFor(result.value.name))
       setStatus({ text: `Saved a copy named “${result.value.name}”.`, error: false })
     } catch {
       setStatus({ text: "Browser storage is unavailable. Your copy was not saved.", error: true })
@@ -162,10 +166,7 @@ export function ProjectsPanel(props: {
       </Field>
       <div className="flex flex-wrap gap-2">
         <Button onClick={handleSaveCopy}>Save a copy</Button>
-        <Button
-          variant="outline"
-          onClick={() => requestOpen({ name: "Untitled notebook", settings: initialSettings })}
-        >
+        <Button variant="outline" onClick={() => requestOpen(freshWorkspace())}>
           New notebook
         </Button>
       </div>

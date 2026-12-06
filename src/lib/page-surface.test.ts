@@ -2,11 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 
 import { createPageSurface } from "./page-surface.ts"
-import { initialSettings, type Settings } from "./settings.ts"
-
-function makeSettings(settings: Partial<Settings> = {}): Settings {
-  return { ...initialSettings, pageAppearanceOverrides: {}, customPages: {}, ...settings }
-}
+import { makeSettings } from "./test-helpers.ts"
 
 test("four-line and slant patterns span the full content width with line metrics", () => {
   for (const pattern of ["fourLine", "slant"] as const) {

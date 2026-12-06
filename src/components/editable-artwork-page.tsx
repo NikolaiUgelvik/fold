@@ -9,9 +9,8 @@ import {
 
 import {
   artworkPlacementFromImage,
-  artworkPlacements,
   keyboardArtworkPlacement,
-  replaceArtworkPlacements,
+  updatePlacements,
 } from "@/components/artwork-editing"
 import type { ArtworkEditorProps, ArtworkSelection } from "@/components/artwork-editor"
 import { PageSvg } from "@/components/notebook-page"
@@ -145,13 +144,8 @@ export function EditableArtworkPage({
   const shownSettings = draft
     ? {
         ...settings,
-        artwork: replaceArtworkPlacements(
-          settings.artwork,
-          logicalPage,
-          draft.selection.global,
-          artworkPlacements(settings.artwork, logicalPage, draft.selection.global).map((image) =>
-            image.id === draft.selection.id ? draft.placement : image,
-          ),
+        artwork: updatePlacements(settings.artwork, logicalPage, draft.selection.global, (images) =>
+          images.map((image) => (image.id === draft.selection.id ? draft.placement : image)),
         ),
       }
     : settings
@@ -222,13 +216,8 @@ export function EditableArtworkPage({
     if (!next) return
     onSettingsChange(
       "artwork",
-      replaceArtworkPlacements(
-        settings.artwork,
-        logicalPage,
-        current.selection.global,
-        artworkPlacements(settings.artwork, logicalPage, current.selection.global).map((image) =>
-          image.id === current.selection.id ? next : image,
-        ),
+      updatePlacements(settings.artwork, logicalPage, current.selection.global, (images) =>
+        images.map((image) => (image.id === current.selection.id ? next : image)),
       ),
     )
   }
@@ -256,13 +245,8 @@ export function EditableArtworkPage({
         onSettingsChange(
           "artwork",
           pruneArtwork(
-            replaceArtworkPlacements(
-              settings.artwork,
-              logicalPage,
-              image.global,
-              artworkPlacements(settings.artwork, logicalPage, image.global).filter(
-                (item) => item.id !== image.id,
-              ),
+            updatePlacements(settings.artwork, logicalPage, image.global, (items) =>
+              items.filter((item) => item.id !== image.id),
             ),
           ),
         )
@@ -276,13 +260,8 @@ export function EditableArtworkPage({
     onArtworkSelectionChange({ id: image.id, global: image.global })
     onSettingsChange(
       "artwork",
-      replaceArtworkPlacements(
-        settings.artwork,
-        logicalPage,
-        image.global,
-        artworkPlacements(settings.artwork, logicalPage, image.global).map((item) =>
-          item.id === image.id ? next : item,
-        ),
+      updatePlacements(settings.artwork, logicalPage, image.global, (items) =>
+        items.map((item) => (item.id === image.id ? next : item)),
       ),
     )
   }

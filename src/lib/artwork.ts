@@ -1,3 +1,4 @@
+import { isFiniteNumber, isRecord } from "./validators.ts"
 export type ArtworkAsset = {
   id: string
   name: string
@@ -78,20 +79,12 @@ export function pruneArtwork(artwork: Artwork): Artwork {
   }
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function finite(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value)
-}
-
 function positive(value: unknown): value is number {
-  return finite(value) && value > 0
+  return isFiniteNumber(value) && value > 0
 }
 
 function assetValue(value: unknown): value is ArtworkAsset {
-  if (!record(value)) return false
+  if (!isRecord(value)) return false
   return (
     typeof value.id === "string" &&
     typeof value.name === "string" &&
@@ -103,13 +96,13 @@ function assetValue(value: unknown): value is ArtworkAsset {
 }
 
 function placementValue(value: unknown): value is ArtworkPlacement {
-  if (!record(value)) return false
+  if (!isRecord(value)) return false
   return (
     typeof value.id === "string" &&
     typeof value.assetId === "string" &&
-    finite(value.x) &&
-    finite(value.y) &&
-    finite(value.rotation) &&
+    isFiniteNumber(value.x) &&
+    isFiniteNumber(value.y) &&
+    isFiniteNumber(value.rotation) &&
     positive(value.width) &&
     positive(value.height)
   )
@@ -137,9 +130,9 @@ function normalizePlacements(raw: unknown, assets: Artwork["assets"]): ArtworkPl
 }
 
 export function normalizeArtwork(raw: unknown): Artwork {
-  if (!record(raw)) return { assets: {}, global: [], pages: {} }
+  if (!isRecord(raw)) return { assets: {}, global: [], pages: {} }
   const assets = Object.fromEntries(
-    Object.entries(record(raw.assets) ? raw.assets : {})
+    Object.entries(isRecord(raw.assets) ? raw.assets : {})
       .filter(([id, value]) => assetValue(value) && value.id === id)
       .map(([id, value]) => {
         const asset = value as ArtworkAsset
@@ -150,7 +143,7 @@ export function normalizeArtwork(raw: unknown): Artwork {
       }),
   )
   const pages = Object.fromEntries(
-    Object.entries(record(raw.pages) ? raw.pages : {})
+    Object.entries(isRecord(raw.pages) ? raw.pages : {})
       .filter(([page]) => /^[1-9]\d*$/.test(page) && Number.isSafeInteger(Number(page)))
       .map(([page, placements]) => [page, normalizePlacements(placements, assets)]),
   )

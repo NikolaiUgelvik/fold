@@ -121,87 +121,35 @@ function BasePattern({
   )
 }
 
-function MajorPatterns({
-  settings,
-  metrics,
-  majorPatternId,
-}: {
-  settings: Settings
-  metrics: PageMetrics
-  majorPatternId: string
-}) {
-  const { majorSpacing, patternStartX, patternStartY } = metrics
-  return (
-    <>
-      {settings.pattern === "dots" && settings.dotMajorEvery > 0 && (
-        <pattern
-          id={majorPatternId}
-          patternUnits="userSpaceOnUse"
-          x={patternStartX - majorSpacing / 2}
-          y={patternStartY - majorSpacing / 2}
-          width={majorSpacing}
-          height={majorSpacing}
-        >
-          <circle
-            cx={majorSpacing / 2}
-            cy={majorSpacing / 2}
-            r={settings.dotMajorSize / 2}
-            fill={settings.dotColor}
-          />
-        </pattern>
-      )}
-      {settings.pattern === "graph" && (
-        <pattern
-          id={majorPatternId}
-          patternUnits="userSpaceOnUse"
-          x={patternStartX - majorSpacing / 2}
-          y={patternStartY - majorSpacing / 2}
-          width={majorSpacing}
-          height={majorSpacing}
-        >
-          <path
-            d={`M ${majorSpacing / 2} 0V${majorSpacing}M0 ${majorSpacing / 2}H${majorSpacing}`}
-            fill="none"
-            stroke={settings.graphMajorColor}
-            strokeWidth={settings.graphMajorLineWidth}
-          />
-        </pattern>
-      )}
-    </>
-  )
-}
-
-function PatternOverlayRects({
-  settings,
-  hasBase,
-  patternBounds,
-  majorBounds,
-  slantOverlayBounds,
-  patternId,
-  majorPatternId,
-  slantOverlayId,
-}: {
-  settings: Settings
-  hasBase: boolean
-  patternBounds: PageMetrics["patternBounds"]
-  majorBounds: PageMetrics["majorBounds"]
-  slantOverlayBounds: PageMetrics["slantOverlayBounds"]
-  patternId: string
-  majorPatternId: string
-  slantOverlayId: string
-}) {
-  return (
-    <>
-      {hasBase && <rect {...patternBounds} fill={`url(#${patternId})`} />}
-      {settings.overlayPattern === "slant" && slantOverlayBounds && (
-        <rect {...slantOverlayBounds} fill={`url(#${slantOverlayId})`} />
-      )}
-      {settings.pattern === "dots" && settings.dotMajorEvery > 0 && (
-        <rect {...majorBounds} fill={`url(#${majorPatternId})`} />
-      )}
-      {settings.pattern === "graph" && <rect {...patternBounds} fill={`url(#${majorPatternId})`} />}
-    </>
-  )
+function majorPattern(settings: Settings, metrics: PageMetrics) {
+  const { majorSpacing, patternBounds, majorBounds } = metrics
+  if (settings.pattern === "dots" && settings.dotMajorEvery > 0) {
+    return {
+      bounds: majorBounds,
+      content: (
+        <circle
+          cx={majorSpacing / 2}
+          cy={majorSpacing / 2}
+          r={settings.dotMajorSize / 2}
+          fill={settings.dotColor}
+        />
+      ),
+    }
+  }
+  if (settings.pattern === "graph") {
+    return {
+      bounds: patternBounds,
+      content: (
+        <path
+          d={`M ${majorSpacing / 2} 0V${majorSpacing}M0 ${majorSpacing / 2}H${majorSpacing}`}
+          fill="none"
+          stroke={settings.graphMajorColor}
+          strokeWidth={settings.graphMajorLineWidth}
+        />
+      ),
+    }
+  }
+  return null
 }
 
 function PagePattern({
@@ -217,44 +165,66 @@ function PagePattern({
   majorPatternId: string
   slantOverlayId: string
 }) {
-  const { customPage, patternBounds, majorBounds, slantOverlayBounds } = metrics
+  const { customPage, patternBounds, slantOverlayBounds } = metrics
   const hasBase = settings.pattern !== "blank"
   const hasSlantOverlay = settings.overlayPattern === "slant"
+  if (customPage || !(hasBase || hasSlantOverlay)) return null
   return (
     <>
-      {!customPage && (hasBase || hasSlantOverlay) && (
-        <>
-          <defs>
-            {hasBase && (
-              <BasePattern
-                settings={settings}
-                metrics={metrics}
-                patternId={patternId}
-                pattern={settings.pattern}
-              />
-            )}
-            {hasSlantOverlay && (
-              <BasePattern
-                settings={settings}
-                metrics={metrics}
-                patternId={slantOverlayId}
-                pattern="slant"
-              />
-            )}
-            <MajorPatterns settings={settings} metrics={metrics} majorPatternId={majorPatternId} />
-          </defs>
-          <PatternOverlayRects
+      <defs>
+        {hasBase && (
+          <BasePattern
             settings={settings}
-            hasBase={hasBase}
-            patternBounds={patternBounds}
-            majorBounds={majorBounds}
-            slantOverlayBounds={slantOverlayBounds}
+            metrics={metrics}
             patternId={patternId}
-            majorPatternId={majorPatternId}
-            slantOverlayId={slantOverlayId}
+            pattern={settings.pattern}
           />
-        </>
+        )}
+        {hasSlantOverlay && (
+          <BasePattern
+            settings={settings}
+            metrics={metrics}
+            patternId={slantOverlayId}
+            pattern="slant"
+          />
+        )}
+      </defs>
+      {hasBase && <rect {...patternBounds} fill={`url(#${patternId})`} />}
+      {hasSlantOverlay && slantOverlayBounds && (
+        <rect {...slantOverlayBounds} fill={`url(#${slantOverlayId})`} />
       )}
+      <MajorPattern settings={settings} metrics={metrics} patternId={majorPatternId} />
+    </>
+  )
+}
+
+function MajorPattern({
+  settings,
+  metrics,
+  patternId,
+}: {
+  settings: Settings
+  metrics: PageMetrics
+  patternId: string
+}) {
+  const major = majorPattern(settings, metrics)
+  if (!major) return null
+  const { majorSpacing } = metrics
+  return (
+    <>
+      <defs>
+        <pattern
+          id={patternId}
+          patternUnits="userSpaceOnUse"
+          x={metrics.patternStartX - majorSpacing / 2}
+          y={metrics.patternStartY - majorSpacing / 2}
+          width={majorSpacing}
+          height={majorSpacing}
+        >
+          {major.content}
+        </pattern>
+      </defs>
+      <rect {...major.bounds} fill={`url(#${patternId})`} />
     </>
   )
 }

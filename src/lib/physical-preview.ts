@@ -77,7 +77,6 @@ export type PhysicalPreviewModel = {
   bindingEdge: BindingEdge
   pageSize: { width: number; height: number }
   materialPreset: (typeof materialPresets)[MaterialPresetId]
-  openingDegrees: number
   units: PhysicalPreviewUnit[]
   foldedLeaves: FoldedPreviewLeaf[]
   activeUnitIndex: number
@@ -226,6 +225,21 @@ export function stepReaderPose(logicalPage: number, totalPages: number, directio
   return anchor === 1 ? Math.min(2, totalPages) : Math.min(totalPages, anchor + 2)
 }
 
+export function stepPage(
+  page: number,
+  totalPages: number,
+  direction: -1 | 1,
+  readerOrder: boolean,
+) {
+  return readerOrder
+    ? stepReaderPose(page, totalPages, direction)
+    : Math.min(totalPages, Math.max(1, page + direction))
+}
+
+export function readingPages(mode: string, page: number, totalPages: number): number[] {
+  return mode === "spread" ? getReaderPose(page, totalPages).pages : [page]
+}
+
 export function resolveOpeningDegrees(
   binding: Binding,
   materialPreset: MaterialPresetId,
@@ -247,7 +261,6 @@ export function createPhysicalPreviewModel({
   pageSize,
   logicalPage,
   materialPreset,
-  opening,
 }: {
   binding: Binding
   bindingEdge: BindingEdge
@@ -256,7 +269,6 @@ export function createPhysicalPreviewModel({
   pageSize: { width: number; height: number }
   logicalPage: number
   materialPreset: MaterialPresetId
-  opening: number
 }): PhysicalPreviewModel {
   const folded = isFoldedBinding(binding)
   const units = folded ? createFoldedUnits(sides) : createLeafUnits(sides)
@@ -282,7 +294,6 @@ export function createPhysicalPreviewModel({
     bindingEdge,
     pageSize,
     materialPreset: materialPresets[materialPreset],
-    openingDegrees: resolveOpeningDegrees(binding, materialPreset, opening),
     units,
     foldedLeaves: foldedPlacement?.foldedLeaves ?? [],
     activeUnitIndex,

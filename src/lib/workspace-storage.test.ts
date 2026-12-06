@@ -1,31 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { initialSettings } from "./settings.ts"
+import { memoryStorage } from "./test-helpers.ts"
 import { readWorkspace, WORKSPACE_STORAGE_KEY, writeWorkspace } from "./workspace-storage.ts"
-
-function memoryStorage(): Storage {
-  const values = new Map<string, string>()
-  return {
-    get length() {
-      return values.size
-    },
-    clear() {
-      values.clear()
-    },
-    getItem(key) {
-      return values.get(key) ?? null
-    },
-    key(index) {
-      return [...values.keys()][index] ?? null
-    },
-    removeItem(key) {
-      values.delete(key)
-    },
-    setItem(key, value) {
-      values.set(key, value)
-    },
-  }
-}
 
 test("draft recovery preserves the named notebook and its page customizations", () => {
   const storage = memoryStorage()

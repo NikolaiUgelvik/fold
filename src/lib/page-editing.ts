@@ -1,6 +1,6 @@
 import type { CustomPage } from "./custom-pages.ts"
 import type { PageAppearanceOverride, PageAppearanceOverrideKey, Settings } from "./settings.ts"
-import { generateSudoku, generateSudokuWithSolution, solveSudoku } from "./sudoku.ts"
+import { generateSudokuWithSolution, solveSudoku } from "./sudoku.ts"
 import type { SudokuDifficulty } from "./sudoku-difficulty.ts"
 
 export function selectionValue<Item, Value>(
@@ -79,7 +79,7 @@ function generateSudokuBoard(
 ) {
   const board =
     family === "sudoku"
-      ? generateSudoku(difficulty)
+      ? generateSudokuWithSolution(difficulty).puzzle
       : generateSudokuWithSolution(difficulty).solution
   if (generated.has(board)) {
     throw new Error(

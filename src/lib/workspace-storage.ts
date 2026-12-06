@@ -1,5 +1,6 @@
 import type { Workspace } from "./editor-history.ts"
 import { normalizeStoredSettings, PROJECT_NAME_MAX, type ProjectResult } from "./project-storage.ts"
+import { isRecord } from "./validators.ts"
 
 export const WORKSPACE_STORAGE_KEY = "fold.workspace.v1"
 
@@ -9,11 +10,8 @@ export function readWorkspace(storage: Storage): ProjectResult<Workspace | null>
     if (raw === null) return { ok: true, value: null }
     const parsed: unknown = JSON.parse(raw)
     if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      !("version" in parsed) ||
+      !isRecord(parsed) ||
       parsed.version !== 1 ||
-      !("name" in parsed) ||
       typeof parsed.name !== "string" ||
       parsed.name.length > PROJECT_NAME_MAX ||
       !("settings" in parsed)

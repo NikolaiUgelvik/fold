@@ -7,6 +7,8 @@ import {
   getOrientedPaperSize,
 } from "./paper.ts"
 
+const evenMargins = { top: 10, right: 10, bottom: 10, left: 10 }
+
 function assertCentered(
   bounds: { x: number; y: number; width: number; height: number },
   radius: number,
@@ -45,7 +47,7 @@ test("centers complete pattern intervals within asymmetric margins", () => {
 
 test("centers complete pattern intervals", () => {
   const radius = 0.1
-  const bounds = getCenteredPatternBounds({ width: 148.5, height: 210 }, 10, 6.5, radius)
+  const bounds = getCenteredPatternBounds({ width: 148.5, height: 210 }, evenMargins, 6.5, radius)
 
   assertCentered(bounds, radius, 6.5, 19, 29)
 })
@@ -53,7 +55,12 @@ test("centers complete pattern intervals", () => {
 test("centers graph paper with only complete major blocks", () => {
   const radius = 0.2
   const cellSize = 7
-  const bounds = getCenteredPatternBounds({ width: 148.5, height: 210 }, 10, cellSize * 5, radius)
+  const bounds = getCenteredPatternBounds(
+    { width: 148.5, height: 210 },
+    evenMargins,
+    cellSize * 5,
+    radius,
+  )
 
   assertCentered(bounds, radius, cellSize, 15, 25)
 })

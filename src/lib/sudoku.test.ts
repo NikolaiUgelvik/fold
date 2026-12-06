@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import test, { type TestContext } from "node:test"
 import {
-  generateSudoku,
   generateSudokuWithSolution,
   isSudokuBoards,
   isSudokuSolutionBoards,
@@ -106,7 +105,7 @@ test("difficulty follows solving techniques, not the number of starting clues", 
 test("generated Sudoku preserves clues and has exactly one valid solution", (context) => {
   seededRandom(context, 12345)
   for (const difficulty of sudokuDifficulties) {
-    const puzzle = generateSudoku(difficulty)
+    const puzzle = generateSudokuWithSolution(difficulty).puzzle
     assert.equal(rateSudoku(Uint8Array.from(puzzle, Number)), difficulty)
     assert.match(puzzle, /^[0-9]{81}$/)
     const clues = [...puzzle].filter((digit) => digit !== "0").length
@@ -122,7 +121,7 @@ test("generated Sudoku preserves clues and has exactly one valid solution", (con
 
 test("generation exhaustion reports failure instead of returning the wrong difficulty", (context) => {
   context.mock.method(Math, "random", () => 0)
-  assert.throws(() => generateSudoku("hard"), Error)
+  assert.throws(() => generateSudokuWithSolution("hard"), Error)
 })
 
 test("Sudoku validators accept boards at both supported count boundaries", () => {

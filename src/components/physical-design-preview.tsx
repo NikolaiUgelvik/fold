@@ -12,7 +12,6 @@ import {
 } from "@/components/physical-page-art"
 import { Button } from "@/components/ui/button"
 import { loadArtworkImage } from "@/lib/artwork-assets"
-import type { Binding } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { createPageSurface, type PageSurface } from "@/lib/page-surface"
 import {
@@ -22,7 +21,7 @@ import {
   materialPresets,
   type PhysicalPreviewModel,
   resolveOpeningDegrees,
-  stepReaderPose,
+  stepPage,
 } from "@/lib/physical-preview"
 import type { Settings } from "@/lib/settings"
 
@@ -88,6 +87,34 @@ function createPaperMaterial(model: PhysicalPreviewModel, active = false, paperC
   })
 }
 
+type PageArt = {
+  atlas: TextRunAtlas
+  imageTextures: ReadonlyMap<string, THREE.Texture>
+  includeText: boolean
+  paperColor: string
+}
+
+function createPaperVolume(
+  model: PhysicalPreviewModel,
+  width: number,
+  depth: number,
+  x: number,
+  face: -1 | 1 = 1,
+) {
+  const volume = new THREE.Mesh(
+    createProfiledVolumeGeometry(width, PAGE_HEIGHT, depth, model.materialPreset.profile),
+    createPaperMaterial(model),
+  )
+  volume.position.set(
+    x,
+    0,
+    -face * (depth / 2 + model.materialPreset.profile * depth * 0.4 + RESTING_VOLUME_EPSILON),
+  )
+  volume.scale.z = face
+  volume.receiveShadow = true
+  return volume
+}
+
 type OpeningPivot = {
   object: THREE.Object3D
   rotation: (openingDegrees: number) => number
@@ -98,7 +125,6 @@ function addRestingVolume({
   side,
   sheetCount,
   width,
-  height,
   depthPerSheet,
   model,
   openingPivots,
@@ -108,7 +134,6 @@ function addRestingVolume({
   side: -1 | 1
   sheetCount: number
   width: number
-  height: number
   depthPerSheet: number
   model: PhysicalPreviewModel
   openingPivots: OpeningPivot[]
@@ -116,21 +141,9 @@ function addRestingVolume({
 }) {
   if (sheetCount === 0) return
   const pivot = new THREE.Group()
-  pivot.rotation.y = rotation(model.openingDegrees)
   openingPivots.push({ object: pivot, rotation })
-  const depth = sheetCount * depthPerSheet
-  const volume = new THREE.Mesh(
-    createProfiledVolumeGeometry(width, height, depth, model.materialPreset.profile),
-    createPaperMaterial(model),
-  )
+  const volume = createPaperVolume(model, width, sheetCount * depthPerSheet, side * width * 0.5)
   volume.name = `${sheetCount} resting ${sheetCount === 1 ? "sheet" : "sheets"}`
-  volume.position.set(
-    side * width * 0.5,
-    0,
-    -(depth / 2 + model.materialPreset.profile * depth * 0.4 + RESTING_VOLUME_EPSILON),
-  )
-  volume.castShadow = false
-  volume.receiveShadow = true
   pivot.add(volume)
   parent.add(pivot)
 }
@@ -147,10 +160,7 @@ function createActivePageMesh(
   model: PhysicalPreviewModel,
   side: -1 | 1,
   layers: PageArtLayer[],
-  atlas: TextRunAtlas,
-  imageTextures: ReadonlyMap<string, THREE.Texture>,
-  includeText: boolean,
-  paperColor: string,
+  art: PageArt,
   face: -1 | 1 = 1,
 ) {
   const geometry = new THREE.PlaneGeometry(width, height, 32, 2)
@@ -164,7 +174,7 @@ function createActivePageMesh(
   positions.needsUpdate = true
   geometry.computeVertexNormals()
 
-  const page = new THREE.Mesh(geometry, createPaperMaterial(model, true, paperColor))
+  const page = new THREE.Mesh(geometry, createPaperMaterial(model, true, art.paperColor))
   page.name = side === -1 ? "Active Folded Sheet left surface" : "Active Folded Sheet right surface"
   page.position.x = side * width * 0.5
   page.castShadow = false
@@ -188,9 +198,9 @@ function createActivePageMesh(
         millimetersToWorld,
         flipX,
         renderSide: layer.renderSide,
-        atlas,
-        includeText,
-        imageTextures,
+        atlas: art.atlas,
+        includeText: art.includeText,
+        imageTextures: art.imageTextures,
       }),
     )
   }
@@ -200,9 +210,6 @@ function createActivePageMesh(
 type ActivePageSurfaces = {
   selected: PageSurface
   facing: PageSurface
-  left: PageSurface
-  right: PageSurface
-  visible: PageSurface[]
   artwork: PageSurface[]
   byPage: Map<number, PageSurface>
 }
@@ -231,27 +238,14 @@ function createFoldedLeafBody(
   dimensions: { width: number; depth: number; signatureGap: number },
   model: PhysicalPreviewModel,
   surfaces: ActivePageSurfaces,
-  atlas: TextRunAtlas,
-  imageTextures: ReadonlyMap<string, THREE.Texture>,
-  includeText: boolean,
-  paperColor: string,
+  art: PageArt,
 ) {
   const { width, depth, signatureGap } = dimensions
   const face = leaf.stackSide === "left" ? -1 : 1
   const body = new THREE.Group()
   body.position.z = -face * (leaf.stackIndex * depth + leaf.signatureOffset * signatureGap)
-  const volume = new THREE.Mesh(
-    createProfiledVolumeGeometry(width, PAGE_HEIGHT, depth, model.materialPreset.profile),
-    createPaperMaterial(model),
-  )
+  const volume = createPaperVolume(model, width, depth, width / 2, face)
   volume.name = "Leaf paper volume"
-  volume.position.set(
-    width / 2,
-    0,
-    -face * (depth / 2 + model.materialPreset.profile * depth * 0.4 + RESTING_VOLUME_EPSILON),
-  )
-  volume.scale.z = face
-  volume.receiveShadow = true
   body.add(volume)
 
   // The adjacent leaf supplies the page uncovered during a turn. Its paper
@@ -269,10 +263,7 @@ function createFoldedLeafBody(
       { surface: front, renderSide: THREE.FrontSide, flipX: false },
       { surface: back, renderSide: THREE.BackSide, flipX: true },
     ],
-    atlas,
-    imageTextures,
-    includeText,
-    paperColor,
+    art,
     face,
   )
   page.name = `Leaf ${leaf.pages.join("–")} page surfaces`
@@ -286,10 +277,7 @@ function createPageBlock(
   pageBlock: THREE.Group,
   openingPivots: OpeningPivot[],
   surfaces: ActivePageSurfaces,
-  atlas: TextRunAtlas,
-  imageTextures: ReadonlyMap<string, THREE.Texture>,
-  includeText: boolean,
-  paperColor: string,
+  art: PageArt,
 ) {
   const readerPose = model.readerPose
   if (!readerPose) return
@@ -334,24 +322,12 @@ function createPageBlock(
     pivot.userData = { ...leaf, foldedLeaf: leaf }
     const rotation = (openingDegrees: number) =>
       foldedLeafRotation(leaf.stackSide, readerPose.kind, openingDegrees)
-    pivot.rotation.y = rotation(model.openingDegrees)
     openingPivots.push({ object: pivot, rotation })
     const sheet = sheetByPage.get(leaf.pages[0])
     if (!sheet) throw new RangeError(`Leaf ${leaf.pages[0]} has no imposed sheet`)
     sheet.add(pivot)
 
-    pivot.add(
-      createFoldedLeafBody(
-        leaf,
-        leafDimensions,
-        model,
-        surfaces,
-        atlas,
-        imageTextures,
-        includeText,
-        paperColor,
-      ),
-    )
+    pivot.add(createFoldedLeafBody(leaf, leafDimensions, model, surfaces, art))
   }
 }
 
@@ -360,14 +336,10 @@ function createLeafStack(
   pageBlock: THREE.Group,
   openingPivots: OpeningPivot[],
   surfaces: ActivePageSurfaces,
-  atlas: TextRunAtlas,
-  imageTextures: ReadonlyMap<string, THREE.Texture>,
-  includeText: boolean,
-  paperColor: string,
+  art: PageArt,
 ) {
   const { width, millimetersToWorld } = getPageDimensions(model)
   const direction = model.bindingEdge === "left" ? 1 : -1
-  const fan = (openingDegrees: number) => THREE.MathUtils.degToRad(openingDegrees)
   const depthPerLeaf = model.materialPreset.thickness * millimetersToWorld
   const { left, right } = model.restingCounts
 
@@ -376,22 +348,20 @@ function createLeafStack(
     side: direction,
     sheetCount: left,
     width,
-    height: PAGE_HEIGHT,
     depthPerSheet: depthPerLeaf,
     model,
     openingPivots,
-    rotation: (openingDegrees) => -direction * fan(openingDegrees) * 0.5,
+    rotation: (openingDegrees) => -direction * THREE.MathUtils.degToRad(openingDegrees) * 0.5,
   })
   addRestingVolume({
     parent: pageBlock,
     side: direction,
     sheetCount: right,
     width,
-    height: PAGE_HEIGHT,
     depthPerSheet: depthPerLeaf,
     model,
     openingPivots,
-    rotation: (openingDegrees) => direction * fan(openingDegrees) * 0.5,
+    rotation: (openingDegrees) => direction * THREE.MathUtils.degToRad(openingDegrees) * 0.5,
   })
 
   const activeLeaf = new THREE.Group()
@@ -399,9 +369,8 @@ function createLeafStack(
   activeLeaf.userData.selectedSurface = model.selectedSurface
   const activeLeafRotation = (openingDegrees: number) =>
     direction *
-    fan(openingDegrees) *
+    THREE.MathUtils.degToRad(openingDegrees) *
     (model.activeUnitIndex / Math.max(1, model.units.length - 1) - 0.5)
-  activeLeaf.rotation.y = activeLeafRotation(model.openingDegrees)
   openingPivots.push({ object: activeLeaf, rotation: activeLeafRotation })
   const [front, back] =
     model.selectedSurface.side === "front"
@@ -417,13 +386,14 @@ function createLeafStack(
         { surface: front, renderSide: THREE.FrontSide },
         { surface: back, renderSide: THREE.BackSide },
       ],
-      atlas,
-      imageTextures,
-      includeText,
-      paperColor,
+      art,
     ),
   )
   pageBlock.add(activeLeaf)
+}
+
+function getSurfaceImageSources(surfaces: PageSurface[]) {
+  return new Set(surfaces.flatMap((surface) => surface.images.map((image) => image.asset.src)))
 }
 
 function replacePageBlock(
@@ -431,18 +401,14 @@ function replacePageBlock(
   model: PhysicalPreviewModel,
   openingPivots: OpeningPivot[],
   surfaces: ActivePageSurfaces,
-  atlas: TextRunAtlas,
-  imageTextures: Map<string, THREE.Texture>,
+  art: PageArt & { imageTextures: Map<string, THREE.Texture> },
   artworkImages: ReadonlyMap<string, HTMLImageElement> | null,
-  includeText: boolean,
-  paperColor: string,
 ) {
+  const { imageTextures, includeText } = art
   disposePageBlock(pageBlock)
   openingPivots.length = 0
-  atlas.prepare(includeText ? surfaces.artwork : [])
-  const sources = new Set(
-    surfaces.artwork.flatMap((surface) => surface.images.map((image) => image.asset.src)),
-  )
+  art.atlas.prepare(includeText ? surfaces.artwork : [])
+  const sources = getSurfaceImageSources(surfaces.artwork)
   for (const [src, texture] of imageTextures) {
     if (sources.has(src)) continue
     texture.dispose()
@@ -460,27 +426,9 @@ function replacePageBlock(
     }
   }
   if (model.construction === "page-block") {
-    createPageBlock(
-      model,
-      pageBlock,
-      openingPivots,
-      surfaces,
-      atlas,
-      imageTextures,
-      includeText,
-      paperColor,
-    )
+    createPageBlock(model, pageBlock, openingPivots, surfaces, art)
   } else {
-    createLeafStack(
-      model,
-      pageBlock,
-      openingPivots,
-      surfaces,
-      atlas,
-      imageTextures,
-      includeText,
-      paperColor,
-    )
+    createLeafStack(model, pageBlock, openingPivots, surfaces, art)
   }
 }
 
@@ -492,9 +440,9 @@ function pageFromKey(
 ) {
   switch (key) {
     case "ArrowLeft":
-      return model.readerPose ? stepReaderPose(currentPage, totalPages, -1) : currentPage - 1
+      return stepPage(currentPage, totalPages, -1, model.readerPose !== undefined)
     case "ArrowRight":
-      return model.readerPose ? stepReaderPose(currentPage, totalPages, 1) : currentPage + 1
+      return stepPage(currentPage, totalPages, 1, model.readerPose !== undefined)
     case "Home":
       return 1
     case "End":
@@ -525,20 +473,6 @@ function resolvePendingTurn({
   if (readerPoseDistance === 0) return undefined
   if (Math.abs(readerPoseDistance) > (model.readerPose ? 2 : 1)) return undefined
   return readerPoseDistance > 0 ? 1 : -1
-}
-
-function resolveRefitRange(
-  model: PhysicalPreviewModel,
-  binding: Binding,
-  materialPreset: MaterialPresetId,
-): readonly [number, number] {
-  if (model.readerPose?.kind === "spread" || !model.readerPose) {
-    return [
-      resolveOpeningDegrees(binding, materialPreset, 0),
-      resolveOpeningDegrees(binding, materialPreset, 100),
-    ]
-  }
-  return [0, 0]
 }
 
 type PageTurn = {
@@ -708,12 +642,7 @@ function useActivePageSurfaces(
     }
     const selected = visible[0]
     const facing = visible[1] ?? selected
-    const [left, right] = model.readerPose
-      ? [selected, facing]
-      : selected.metrics.bindingEdge === "right"
-        ? [selected, facing]
-        : [facing, selected]
-    return { selected, facing, left, right, visible, artwork: [...byPage.values()], byPage }
+    return { selected, facing, artwork: [...byPage.values()], byPage }
   }, [model, punchHolePages, punchHoleSets, settings])
 }
 
@@ -727,9 +656,7 @@ function useSurfaceArtReady(activeSurfaces: ActivePageSurfaces) {
     let cancelled = false
     const fonts = globalThis.document.fonts
     const requests = getSurfaceFontRequests(activeSurfaces.artwork)
-    const sources = new Set(
-      activeSurfaces.artwork.flatMap((surface) => surface.images.map((image) => image.asset.src)),
-    )
+    const sources = getSurfaceImageSources(activeSurfaces.artwork)
     const fontLoading = fonts.ready
       .then(() =>
         Promise.all([...requests].map(([font, text]) => fonts.load(font, [...text].join("")))),
@@ -776,7 +703,6 @@ function usePhysicalPreviewModel(
         pageSize: document.pageSize,
         logicalPage: currentPage,
         materialPreset,
-        opening: 0,
       }),
     [
       currentPage,
@@ -1119,7 +1045,7 @@ function usePhysicalPreviewRenderer(
       renderer.setSize(width, height, false)
       camera.aspect = width / height
       camera.updateProjectionMatrix()
-      refit(undefined, true)
+      refit()
       invalidate()
     }
     const onContextLost = (event: Event) => {
@@ -1169,6 +1095,18 @@ function usePhysicalPreviewRenderer(
   }, [rendererStateRef, setStatus])
 
   return { viewportRef, openingDegreesRef }
+}
+
+function refitRangeFor(
+  model: PhysicalPreviewModel,
+  binding: Settings["binding"],
+  materialPreset: MaterialPresetId,
+) {
+  if (model.readerPose && model.readerPose.kind !== "spread") return [0, 0] as const
+  return [
+    resolveOpeningDegrees(binding, materialPreset, 0),
+    resolveOpeningDegrees(binding, materialPreset, 100),
+  ] as const
 }
 
 export function PhysicalDesignPreview({
@@ -1225,7 +1163,7 @@ export function PhysicalDesignPreview({
     const page = pageFromKey(event.key, model, currentPage, document.totalPages)
     if (page === undefined) return
     event.preventDefault()
-    onCurrentPageChange(Math.min(document.totalPages, Math.max(1, page)))
+    onCurrentPageChange(page)
   }
 
   useEffect(() => {
@@ -1247,15 +1185,17 @@ export function PhysicalDesignPreview({
       model,
       rendererState.openingPivots,
       activeSurfaces,
-      rendererState.textAtlas,
-      rendererState.imageTextures,
+      {
+        atlas: rendererState.textAtlas,
+        imageTextures: rendererState.imageTextures,
+        includeText: loadedArtwork !== null,
+        paperColor: settings.previewPaperColor,
+      },
       loadedArtwork?.images ?? null,
-      loadedArtwork !== null,
-      settings.previewPaperColor,
     )
     rendererState.updateOpening(openingDegreesRef.current)
     rendererState.refit(
-      resolveRefitRange(model, settings.binding, materialPreset),
+      refitRangeFor(model, settings.binding, materialPreset),
       model !== previousModel && currentPage === previousPage,
     )
     const pendingTurn = pendingTurnRef.current

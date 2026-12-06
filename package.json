@@ -14,7 +14,6 @@
     "format": "biome format --write ."
   },
   "dependencies": {
-    "@radix-ui/react-select": "^2.3.7",
     "@radix-ui/react-tabs": "^1.1.21",
     "lucide-react": "^1.31.0",
     "react": "^19.2.0",

@@ -1,25 +1,9 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { ImpositionSide } from "./imposition.ts"
-import {
-  getActivePunchHoleSets,
-  getPageBindingEdge,
-  getPunchHoles,
-  type HoleSet,
-  showsPunchHoles,
-  usesSeparatePunchGuide,
-} from "./punch-holes.ts"
+import { getPageBindingEdge, getPunchHoles, type HoleSet, showsPunchHoles } from "./punch-holes.ts"
 
 const fourHoles: HoleSet[] = [{ offset: 12, groups: [{ holes: 4, weight: 1 }] }]
-
-test("identifies separate punch guides", () => {
-  assert.deepEqual(
-    ["none", "every", "signature-front", "signature-back", "separate"].map((placement) =>
-      usesSeparatePunchGuide(placement as Parameters<typeof usesSeparatePunchGuide>[0]),
-    ),
-    [false, false, false, false, true],
-  )
-})
 
 test("places punch holes on the selected signature side", () => {
   const first: ImpositionSide = { signature: 1, sheet: 1, side: "front", pages: [8, 1] }
@@ -32,13 +16,6 @@ test("places punch holes on the selected signature side", () => {
   assert.equal(showsPunchHoles("signature-back", first, 2), false)
   assert.equal(showsPunchHoles("separate", first, 2), false)
   assert.equal(showsPunchHoles("none", first, 2), false)
-})
-
-test("folded bindings activate only the center-fold set", () => {
-  const sets = [...fourHoles, { offset: 20, groups: [{ holes: 2, weight: 1 }] }]
-
-  assert.equal(getActivePunchHoleSets(sets, false), sets)
-  assert.deepEqual(getActivePunchHoleSets(sets, true), fourHoles)
 })
 
 test("places four evenly spaced punch holes along the binding edge", () => {
@@ -111,10 +88,7 @@ test("keeps folded bindings on the center fold", () => {
       "left",
       1,
       15,
-      getActivePunchHoleSets(
-        [...fourHoles, { offset: 20, groups: [{ holes: 4, weight: 1 }] }],
-        true,
-      ),
+      [...fourHoles, { offset: 20, groups: [{ holes: 4, weight: 1 }] }].slice(0, 1),
       true,
     ).length,
     4,

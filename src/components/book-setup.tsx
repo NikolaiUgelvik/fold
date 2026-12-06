@@ -87,6 +87,7 @@ function ReorderControls({
 
 function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
   const { pageSize, pageName } = document
+  const cutFold = document.pageLayout.layout === "four-up"
   return (
     <TabsContent value="paper" className="mt-0">
       <section className="border-b p-5">
@@ -121,7 +122,7 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
                 </span>
                 <span className="mt-0.5 block text-2xs text-muted-foreground">
                   {isFoldedBinding(settings.binding)
-                    ? settings.cutAndFold
+                    ? cutFold
                       ? `cuts & folds to ${paperSize.cutPageName}`
                       : `folds to ${paperSize.pageName}`
                     : settings.yotsumeTwoUp
@@ -154,13 +155,9 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
           className="mt-3"
           checked={settings.pageDivider}
           onChange={(checked) => onSettingsChange("pageDivider", checked)}
-          title={
-            isFoldedBinding(settings.binding) && settings.cutAndFold
-              ? "Vertical fold line"
-              : "Page divider line"
-          }
+          title={cutFold ? "Vertical fold line" : "Page divider line"}
           description={
-            isFoldedBinding(settings.binding) && settings.cutAndFold
+            cutFold
               ? "A thin vertical fold line on each half. The dashed horizontal cutting line is always printed."
               : "A thin line at the fold between the two pages of each sheet."
           }
@@ -198,6 +195,7 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
 
 function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
   const { signatureCount } = document
+  const yotsume = settings.binding === "yotsume"
   return (
     <TabsContent value="binding" className="mt-0">
       <section className="border-b p-5">
@@ -217,7 +215,7 @@ function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
             yotsume: "Japanese stab / yotsume toji",
           }}
         />
-        {settings.binding === "yotsume" && (
+        {yotsume && (
           <>
             <div className="mt-3">
               <Field label="Binding edge" htmlFor="binding-edge">
@@ -248,9 +246,7 @@ function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
             />
           </>
         )}
-        <div
-          className={`mt-3 grid gap-2 ${settings.binding === "yotsume" ? "grid-cols-1" : "grid-cols-2"}`}
-        >
+        <div className={`mt-3 grid gap-2 ${yotsume ? "grid-cols-1" : "grid-cols-2"}`}>
           {isFoldedBinding(settings.binding) && (
             <NumberField
               label="Signatures"
@@ -262,7 +258,7 @@ function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
             />
           )}
           <NumberField
-            label={settings.binding === "yotsume" ? "Sheets" : "Printer sheets each"}
+            label={yotsume ? "Sheets" : "Printer sheets each"}
             value={settings.sheets}
             min={1}
             max={32}
@@ -272,7 +268,7 @@ function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
         <p className="mt-3 text-caption leading-4 text-muted-foreground">
           {settings.binding === "saddle"
             ? "All sheets nest into one signature. Best for smaller books."
-            : settings.binding === "yotsume"
+            : yotsume
               ? settings.yotsumeTwoUp
                 ? "Prints two sequential leaves per sheet. Cut in half, stack in page order, then sew with four-hole stab binding."
                 : "Prints one leaf per sheet. Stack in page order, then sew with four-hole stab binding."
@@ -299,6 +295,7 @@ function HolesTab({
   onPunchHolePlacementChange,
 }: BookSetupProps) {
   const { punchHoleSets, pageSize } = document
+  const yotsume = settings.binding === "yotsume"
   function updateHoleSet(setIndex: number, change: Partial<Settings["punchHoleSets"][number]>) {
     onSettingsChange(
       "punchHoleSets",
@@ -365,7 +362,7 @@ function HolesTab({
           <div className="grid gap-3 border-t pt-3">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">
-                {settings.binding === "yotsume" ? "Horizontal sets" : "Pattern groups"}
+                {yotsume ? "Horizontal sets" : "Pattern groups"}
               </span>
               <span className="text-2xs text-muted-foreground">
                 {punchHoleSets.reduce(
@@ -380,9 +377,9 @@ function HolesTab({
               <div className="rounded-md border bg-card p-2" key={set.id}>
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-2xs font-bold uppercase tracking-label-tight text-muted-foreground">
-                    {settings.binding === "yotsume" ? `Set ${setIndex + 1}` : "Center fold"}
+                    {yotsume ? `Set ${setIndex + 1}` : "Center fold"}
                   </span>
-                  {settings.binding === "yotsume" && settings.punchHoleSets.length > 1 && (
+                  {yotsume && settings.punchHoleSets.length > 1 && (
                     <ReorderControls
                       index={setIndex}
                       count={settings.punchHoleSets.length}
@@ -410,7 +407,7 @@ function HolesTab({
                     />
                   )}
                 </div>
-                {settings.binding === "yotsume" && (
+                {yotsume && (
                   <NumberField
                     label="Edge offset (mm)"
                     value={set.offset}
@@ -477,7 +474,7 @@ function HolesTab({
                 </div>
               </div>
             ))}
-            {settings.binding === "yotsume" && (
+            {yotsume && (
               <Button
                 type="button"
                 variant="outline"
@@ -500,7 +497,7 @@ function HolesTab({
         <p className="mt-3 text-2xs leading-4 text-muted-foreground">
           Weights divide the area between the end insets. Add a zero-hole group as a spacer—for
           example, 3 / 0 / 3 holes.
-          {settings.binding === "yotsume"
+          {yotsume
             ? " Each horizontal set has its own edge offset and groups."
             : " Folded bindings use one set on the center fold."}
         </p>

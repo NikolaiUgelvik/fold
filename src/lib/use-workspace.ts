@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import { createEditorHistory, editorHistoryReducer, type Workspace } from "./editor-history"
-import { initialSettings, type SettingsUpdate } from "./settings"
+import { freshWorkspace } from "./project-storage"
+import type { SettingsUpdate } from "./settings"
 import { readWorkspace, writeWorkspace } from "./workspace-storage"
 
 function recoverWorkspace() {
@@ -8,18 +9,18 @@ function recoverWorkspace() {
     const result = readWorkspace(globalThis.localStorage)
     if (result.ok)
       return {
-        workspace: result.value ?? { name: "Untitled notebook", settings: initialSettings },
+        workspace: result.value ?? freshWorkspace(),
         recovered: result.value !== null,
         error: "",
       }
     return {
-      workspace: { name: "Untitled notebook", settings: initialSettings },
+      workspace: freshWorkspace(),
       recovered: false,
       error: result.error,
     }
   } catch {
     return {
-      workspace: { name: "Untitled notebook", settings: initialSettings },
+      workspace: freshWorkspace(),
       recovered: false,
       error: "Browser storage is unavailable. Changes cannot be recovered after closing this tab.",
     }

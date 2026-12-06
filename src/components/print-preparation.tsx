@@ -17,11 +17,11 @@ export type PrintPreparationProps = {
   error: string | null
 }
 
-function passInstructions(settings: Settings, pass: PrintPass) {
+function passInstructions(settings: Settings, pass: PrintPass, cutFold: boolean) {
   switch (pass) {
     case "all": {
       const edge =
-        (settings.binding !== "yotsume" && settings.cutAndFold) ||
+        cutFold ||
         (settings.binding === "yotsume" &&
           !settings.yotsumeTwoUp &&
           settings.yotsumeOrientation === "portrait")
@@ -38,13 +38,21 @@ function passInstructions(settings: Settings, pass: PrintPass) {
   }
 }
 
-function PrintGuidance({ settings, pass }: { settings: Settings; pass: PrintPass }) {
+function PrintGuidance({
+  settings,
+  pass,
+  cutFold,
+}: {
+  settings: Settings
+  pass: PrintPass
+  cutFold: boolean
+}) {
   const assembly =
     settings.binding === "yotsume"
       ? settings.yotsumeTwoUp
         ? "Cut each sheet in half, then stack the leaves in page order before sewing."
         : "Stack full sheets in page order before sewing."
-      : settings.cutAndFold
+      : cutFold
         ? `Stack all notebook printer sheets in order with fronts facing up and printer sheet 1 on top. Cut the entire ordered pile across the dashed horizontal middle line. Place the upper pile on top of the lower pile without turning or reversing either pile. Split the combined stack from the top into groups of ${settings.sheets * 2} halves, one group per Signature. Fold each half along its vertical middle and nest the Folded Sheets in stack order within each Signature, then assemble the Signatures in order.`
         : "Fold and nest the sheets within each Signature, then assemble the Signatures in order."
   return (
@@ -53,7 +61,7 @@ function PrintGuidance({ settings, pass }: { settings: Settings; pass: PrintPass
         <strong>Actual size / 100%.</strong> Turn off browser headers and footers. Do not fit or
         shrink to printable area.
       </p>
-      <p>{passInstructions(settings, pass)}</p>
+      <p>{passInstructions(settings, pass, cutFold)}</p>
       <p>{assembly}</p>
     </div>
   )
@@ -161,12 +169,12 @@ export function PrintPreparation({
 }: PrintPreparationProps) {
   const [pass, setPass] = useState<PrintPass>("all")
   const [includeGuide, setIncludeGuide] = useState(false)
-  const effectiveIncludeGuide = pass === "all" && includeGuide && !!document.guide
   const sheets = useMemo(
-    () => createPrintPlan(document, settings, pass, effectiveIncludeGuide),
-    [document, settings, pass, effectiveIncludeGuide],
+    () => createPrintPlan(document, settings, pass, includeGuide),
+    [document, settings, pass, includeGuide],
   )
-  const { paper } = document.pageLayout
+  const { paper, layout } = document.pageLayout
+  const cutFold = layout === "four-up"
   return (
     <div className="grid gap-6 p-5 lg:grid-cols-2">
       <fieldset className="grid min-w-0 content-start gap-4" disabled={busy}>
@@ -191,15 +199,14 @@ export function PrintPreparation({
             <dt className="text-muted-foreground">Notebook</dt>
             <dd>
               {document.totalPages} pages · {document.sides.length / 2} printer sheets
-              {document.pageLayout.layout === "four-up" &&
-                ` · ${document.sides.length} Folded Sheets`}
+              {cutFold && ` · ${document.sides.length} Folded Sheets`}
             </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">This output</dt>
             <dd aria-live="polite">
               {sheets.length} sides
-              {effectiveIncludeGuide || pass === "guide" ? " · includes guide" : ""}
+              {sheets.some((sheet) => sheet.side === "punch-guide") ? " · includes guide" : ""}
             </dd>
           </div>
         </dl>
@@ -231,18 +238,18 @@ export function PrintPreparation({
             guide only.
           </p>
         )}
-        <PrintGuidance settings={settings} pass={pass} />
+        <PrintGuidance settings={settings} pass={pass} cutFold={cutFold} />
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
           </p>
         )}
-        <Button disabled={busy} onClick={() => onPrint(pass, effectiveIncludeGuide)}>
+        <Button disabled={busy} onClick={() => onPrint(pass, includeGuide)}>
           <Printer />
           {busy ? "Preparing pages…" : "Open print dialog"}
         </Button>
       </fieldset>
-      <SheetPreview key={`${pass}-${effectiveIncludeGuide}`} document={document} sheets={sheets} />
+      <SheetPreview key={`${pass}-${includeGuide}`} document={document} sheets={sheets} />
     </div>
   )
 }

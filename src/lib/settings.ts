@@ -1,9 +1,11 @@
 import type { Artwork } from "./artwork.ts"
 import type { CustomPage } from "./custom-pages.ts"
 import type { Binding } from "./imposition.ts"
+import { updateSelectedAppearance } from "./page-editing.ts"
 import { displayedPage, type PageNumberVisibility, showsPageNumber } from "./page-numbering.ts"
 import type { Orientation, PaperId } from "./paper.ts"
 import type { BindingEdge, HoleGroup, HoleSet, PunchHolePlacement } from "./punch-holes.ts"
+import { appearanceValueValidators } from "./validators.ts"
 
 export type IdentifiedHoleGroup = HoleGroup & { id: string }
 export type IdentifiedHoleSet = Omit<HoleSet, "groups"> & {
@@ -58,41 +60,6 @@ export type ResolvedPageAppearance = PageAppearance & {
   pageNumberText: string
 }
 
-const pageAppearanceKeyMap = {
-  pattern: true,
-  dotSize: true,
-  dotSpacing: true,
-  dotMajorEvery: true,
-  dotMajorSize: true,
-  dotColor: true,
-  crossHorizontalLength: true,
-  crossVerticalLength: true,
-  crossSpacing: true,
-  crossLineWidth: true,
-  crossColor: true,
-  lineWidth: true,
-  lineSpacing: true,
-  lineColor: true,
-  fourLineGap: true,
-  slantAngle: true,
-  overlayPattern: true,
-  graphMajorEvery: true,
-  graphMajorLineWidth: true,
-  graphMajorColor: true,
-  graphCompleteBlocks: true,
-  margin: true,
-  gutterMargin: true,
-  borderWidth: true,
-  borderColor: true,
-  numberVisibility: true,
-  numberPosition: true,
-  numberFont: true,
-  numberFontSize: true,
-  numberColor: true,
-  numberBold: true,
-  numberItalic: true,
-} satisfies Record<keyof PageAppearance, true>
-
 export interface Settings extends PageAppearance {
   binding: Binding
   cutAndFold: boolean
@@ -117,7 +84,7 @@ export interface Settings extends PageAppearance {
 export type SettingsUpdate = <Key extends keyof Settings>(key: Key, value: Settings[Key]) => void
 
 export function isPageAppearanceKey(key: keyof Settings): key is keyof PageAppearance {
-  return Object.hasOwn(pageAppearanceKeyMap, key)
+  return Object.hasOwn(appearanceValueValidators, key)
 }
 
 function inheritedPageNumberVisible(settings: Settings, logicalPage: number) {
@@ -147,22 +114,6 @@ export function countPageAppearanceOverrides(
   return Object.keys(overrides[logicalPage] ?? {}).length
 }
 
-export function setPageAppearanceOverride<Key extends PageAppearanceOverrideKey>(
-  overrides: Settings["pageAppearanceOverrides"],
-  logicalPage: number,
-  key: Key,
-  value: PageAppearanceOverride[Key] | undefined,
-) {
-  const pageOverride = { ...overrides[logicalPage] }
-  if (value === undefined) delete pageOverride[key]
-  else Object.assign(pageOverride, { [key]: value })
-
-  const next = { ...overrides }
-  if (Object.keys(pageOverride).length > 0) next[logicalPage] = pageOverride
-  else delete next[logicalPage]
-  return next
-}
-
 export function setPageAppearanceSettingOverride<Key extends keyof PageAppearance>(
   settings: Settings,
   logicalPage: number,
@@ -171,9 +122,9 @@ export function setPageAppearanceSettingOverride<Key extends keyof PageAppearanc
 ) {
   if (key === "numberVisibility") {
     const visible = showsPageNumber(value as PageNumberVisibility, logicalPage)
-    return setPageAppearanceOverride(
+    return updateSelectedAppearance(
       settings.pageAppearanceOverrides,
-      logicalPage,
+      [logicalPage],
       "numberVisible",
       visible === inheritedPageNumberVisible(settings, logicalPage) ? undefined : visible,
     )
@@ -182,22 +133,12 @@ export function setPageAppearanceSettingOverride<Key extends keyof PageAppearanc
   type DirectKey = Exclude<keyof PageAppearance, "numberVisibility">
   const directKey = key as DirectKey
   const directValue = value as PageAppearanceOverride[DirectKey]
-  return setPageAppearanceOverride(
+  return updateSelectedAppearance(
     settings.pageAppearanceOverrides,
-    logicalPage,
+    [logicalPage],
     directKey,
     Object.is(value, settings[key]) ? undefined : directValue,
   )
-}
-
-export function resetPageAppearanceOverride(
-  overrides: Settings["pageAppearanceOverrides"],
-  logicalPage: number,
-) {
-  if (!overrides[logicalPage]) return overrides
-  const next = { ...overrides }
-  delete next[logicalPage]
-  return next
 }
 
 export const initialSettings: Settings = {

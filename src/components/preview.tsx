@@ -11,8 +11,7 @@ import { isFoldedBinding } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { createPunchGuideViewModel } from "@/lib/notebook-document"
 import { formatMillimeters } from "@/lib/paper"
-import { getReaderPose, type MaterialPresetId, stepReaderPose } from "@/lib/physical-preview"
-import { usesSeparatePunchGuide } from "@/lib/punch-holes"
+import { type MaterialPresetId, readingPages, stepPage } from "@/lib/physical-preview"
 import type { Settings } from "@/lib/settings"
 
 const PhysicalDesignPreview = lazy(() =>
@@ -135,8 +134,7 @@ function PreviewTitle({
   guideShown: boolean
 }) {
   const pageSize = guideShown ? document.pageLayout.paper : document.pageSize
-  const shownPages =
-    mode === "spread" ? getReaderPose(currentPage, document.totalPages).pages : [currentPage]
+  const shownPages = readingPages(mode, currentPage, document.totalPages)
   const pageLabel =
     shownPages.length === 2 ? `Pages ${shownPages.join("–")}` : `Page ${currentPage}`
   return (
@@ -174,12 +172,8 @@ function PreviewPageNavigation({
 >) {
   const readerOrder =
     mode === "spread" || (mode === "physical" && isFoldedBinding(settings.binding))
-  const previousPage = readerOrder
-    ? stepReaderPose(currentPage, document.totalPages, -1)
-    : Math.max(1, currentPage - 1)
-  const nextPage = readerOrder
-    ? stepReaderPose(currentPage, document.totalPages, 1)
-    : Math.min(document.totalPages, currentPage + 1)
+  const previousPage = stepPage(currentPage, document.totalPages, -1, readerOrder)
+  const nextPage = stepPage(currentPage, document.totalPages, 1, readerOrder)
   const labels = navigationLabels[readerOrder ? mode : "page"]
   return (
     <div className="flex items-center gap-1">
@@ -218,7 +212,7 @@ function PreviewToolbar(props: PreviewToolbarProps) {
         {mode !== "physical" && (
           <ZoomControls zoom={props.zoom} onZoomChange={props.onZoomChange} />
         )}
-        {usesSeparatePunchGuide(settings.punchHolePlacement) && (
+        {settings.punchHolePlacement === "separate" && (
           <Button
             variant="outline"
             className="min-h-11 px-3 text-xs"
@@ -320,10 +314,9 @@ function FlatPreview({
   const { viewportRef, availableSize } = usePreviewViewport()
   const guide = createPunchGuideViewModel(document, previewPunchGuide)
   const punchGuide = guide.guide
-  const readingPages =
-    mode === "spread" ? getReaderPose(currentPage, document.totalPages).pages : [currentPage]
+  const shownPages = readingPages(mode, currentPage, document.totalPages)
   const rightBound = settings.binding === "yotsume" && settings.bindingEdge === "right"
-  const pages = rightBound && readingPages.length === 2 ? [...readingPages].reverse() : readingPages
+  const pages = rightBound && shownPages.length === 2 ? [...shownPages].reverse() : shownPages
   const dimensions = guide.shown
     ? document.pageLayout.paper
     : { width: document.pageSize.width * pages.length, height: document.pageSize.height }

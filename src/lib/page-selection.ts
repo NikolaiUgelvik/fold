@@ -13,11 +13,7 @@ function parsePageRange(part: string, totalPages: number): [number, number] | st
   }
   const first = Number(match[1])
   const last = Number(match[2] ?? match[1])
-  if (
-    first < 1 ||
-    last < 1 ||
-    Math.max(first, last) > Math.min(totalPages, Number.MAX_SAFE_INTEGER)
-  ) {
+  if (first < 1 || last < 1 || Math.max(first, last) > totalPages) {
     return `Pages must be between 1 and ${totalPages}; check “${value}”.`
   }
   if (last < first) {

@@ -29,23 +29,19 @@ export type ImpositionSide = SignatureSide | CutStackSide
 
 export type PrintPass = "all" | "fronts" | "backs" | "backs-reversed" | "guide"
 
-const printPasses = {
-  all: { side: null, reversed: false },
-  fronts: { side: "front", reversed: false },
-  backs: { side: "back", reversed: false },
-  "backs-reversed": { side: "back", reversed: true },
-  guide: { side: undefined, reversed: false },
-} as const satisfies Record<
-  PrintPass,
-  { side: ImpositionSide["side"] | null | undefined; reversed: boolean }
->
-
 export function getPrintSides(sides: ImpositionSide[], pass: PrintPass) {
-  const metadata = printPasses[pass]
-  if (metadata.side === null) return sides
-  if (metadata.side === undefined) return []
-  const selected = sides.filter((side) => side.side === metadata.side)
-  return metadata.reversed ? selected.reverse() : selected
+  switch (pass) {
+    case "all":
+      return sides
+    case "fronts":
+      return sides.filter((side) => side.side === "front")
+    case "backs":
+      return sides.filter((side) => side.side === "back")
+    case "backs-reversed":
+      return sides.filter((side) => side.side === "back").reverse()
+    case "guide":
+      return []
+  }
 }
 
 export function getPrintPages(sides: ImpositionSide[], pass: PrintPass) {

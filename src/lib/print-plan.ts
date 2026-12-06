@@ -23,7 +23,7 @@ export function createPrintPlan(
     settings,
     punchHolePages: document.punchHolePages,
   }))
-  if (document.guide && (pass === "guide" || includeGuide)) {
+  if (document.guide && (pass === "guide" || (pass === "all" && includeGuide))) {
     sheets.push({
       side: "punch-guide",
       pages: document.guide.pages,

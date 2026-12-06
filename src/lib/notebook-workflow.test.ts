@@ -119,6 +119,7 @@ test("print plan includes all Signatures, preserves reversed backs and appends g
   const withGuide = createPrintPlan(document, settings, "all", true)
   assert.equal(withGuide.at(-1)?.side, "punch-guide")
   assert.deepEqual(withGuide.slice(0, -1), all)
+  assert.deepEqual(createPrintPlan(document, settings, "backs", true), backs)
   assert.deepEqual(
     createPrintPlan(document, settings, "guide", false).map((side) => side.side),
     ["punch-guide"],
@@ -156,7 +157,6 @@ test("cut-and-fold duplex sheets assemble into consecutive leaves across Signatu
     pageSize: document.pageSize,
     logicalPage: 18,
     materialPreset: "everyday",
-    opening: 1,
   })
   assert.deepEqual(
     physical.foldedLeaves.map((leaf) => leaf.pages),

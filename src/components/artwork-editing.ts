@@ -5,12 +5,14 @@ import {
   fitArtwork,
   type ResolvedArtwork,
 } from "@/lib/artwork"
+import { createPageSurface } from "@/lib/page-surface"
+import type { Settings } from "@/lib/settings"
 
 export function artworkPlacements(artwork: Artwork, page: number, global: boolean) {
   return global ? artwork.global : (artwork.pages[page] ?? [])
 }
 
-export function replaceArtworkPlacements(
+function replaceArtworkPlacements(
   artwork: Artwork,
   page: number,
   global: boolean,
@@ -21,6 +23,24 @@ export function replaceArtworkPlacements(
   if (placements.length) pages[page] = placements
   else delete pages[page]
   return { ...artwork, pages }
+}
+
+export function updatePlacements(
+  artwork: Artwork,
+  page: number,
+  global: boolean,
+  update: (placements: ArtworkPlacement[]) => ArtworkPlacement[],
+): Artwork {
+  return replaceArtworkPlacements(
+    artwork,
+    page,
+    global,
+    update(artworkPlacements(artwork, page, global)),
+  )
+}
+
+export function artworkBoundsFor(settings: Settings, page: number) {
+  return createPageSurface(settings, page, [], false).artworkBounds
 }
 
 export function artworkPlacementFromImage(

@@ -16,10 +16,6 @@ export const numberFonts = [
   { label: "Cinzel Decorative", value: '"Cinzel Decorative", serif' },
 ] as const
 
-export function getNumberFont(value: string) {
-  return numberFonts.find((font) => font.value === value) ?? numberFonts[0]
-}
-
 export function isPageNumberTextSupported(value: string) {
   return /^[\x20-\x7e]*$/.test(value)
 }

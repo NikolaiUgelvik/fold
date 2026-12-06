@@ -11,56 +11,27 @@ import {
 } from "./project-storage.ts"
 import { initialSettings, type Settings } from "./settings.ts"
 import { solveSudoku } from "./sudoku.ts"
+import { memoryStorage } from "./test-helpers.ts"
 
-class FakeStorage {
-  private map = new Map<string, string>()
-
-  quota = false
-
-  get length() {
-    return this.map.size
-  }
-
-  clear() {
-    this.map.clear()
-  }
-
-  getItem(key: string) {
-    return this.map.get(key) ?? null
-  }
-
-  key(index: number) {
-    return [...this.map.keys()][index] ?? null
-  }
-
-  removeItem(key: string) {
-    this.map.delete(key)
-  }
-
-  setItem(key: string, value: string) {
-    if (this.quota) throw new Error("QuotaExceededError")
-    this.map.set(key, value)
-  }
-}
-
-class BrokenStorage extends FakeStorage {
-  getItem(key: string): string | null {
+function brokenStorage() {
+  const storage = memoryStorage()
+  storage.getItem = (key) => {
     throw new Error(`SecurityError (${key})`)
   }
-
-  setItem(key: string, value: string): void {
+  storage.setItem = (key, value) => {
     throw new Error(`SecurityError (${key}, ${value.length} chars)`)
   }
+  return storage
 }
 
-function assertProjectNames(storage: FakeStorage, names: string[]) {
+function assertProjectNames(storage: Storage, names: string[]) {
   assert.deepEqual(
     listProjects(storage).map((project) => project.name),
     names,
   )
 }
 
-function assertLoaded(storage: FakeStorage, name: string, expected: Settings) {
+function assertLoaded(storage: Storage, name: string, expected: Settings) {
   const loaded = loadProject(name, storage)
   assert.equal(loaded.ok, true)
   if (!loaded.ok) return
@@ -68,7 +39,7 @@ function assertLoaded(storage: FakeStorage, name: string, expected: Settings) {
 }
 
 test("save and load round-trips a modified notebook document", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   const settings: Settings = {
     ...structuredClone(initialSettings),
     binding: "yotsume",
@@ -90,7 +61,7 @@ test("save and load round-trips a modified notebook document", () => {
 })
 
 test("save and repeated load preserve Sudoku boards alongside existing templates", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   const board = "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
   const reversed = [...board].reverse().join("")
   const solution = solveSudoku(board) ?? ""
@@ -131,7 +102,7 @@ test("older or invalid difficulty settings preserve puzzles and use Easy for fut
 })
 
 test("loadProject drops malformed Sudoku pages without losing valid page content", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   const board = "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
   const validPages = {
     1: { type: "sudoku", difficulty: "easy", boards: [board] },
@@ -172,7 +143,7 @@ test("loadProject drops malformed Sudoku pages without losing valid page content
 })
 
 test("listProjects sorts newest first", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   storage.setItem(
     PROJECT_STORAGE_KEY,
     JSON.stringify({
@@ -188,7 +159,7 @@ test("listProjects sorts newest first", () => {
 })
 
 test("saveProject rejects empty or oversized names", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   for (const name of ["", "   ", "a".repeat(PROJECT_NAME_MAX + 1)]) {
     const result = saveProject(name, initialSettings, storage)
     assert.equal(result.ok, false)
@@ -200,7 +171,7 @@ test("saveProject rejects empty or oversized names", () => {
 })
 
 test("saveProject replaces an existing project case-insensitively", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   saveProject("My Book", initialSettings, storage)
   const changed: Settings = { ...initialSettings, binding: "saddle" }
   const result = saveProject("my book", changed, storage)
@@ -214,7 +185,7 @@ test("saveProject replaces an existing project case-insensitively", () => {
 })
 
 test("deleteProject removes a match case-insensitively", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   saveProject("Keep", initialSettings, storage)
   saveProject("Drop", initialSettings, storage)
 
@@ -225,7 +196,7 @@ test("deleteProject removes a match case-insensitively", () => {
 
 test("listProjects ignores corrupt store documents", () => {
   for (const content of ["not json", "[1,2]", JSON.stringify({ version: 2, projects: [] })]) {
-    const storage = new FakeStorage()
+    const storage = memoryStorage()
     storage.setItem(PROJECT_STORAGE_KEY, content)
     assert.deepEqual(listProjects(storage), [])
   }
@@ -310,7 +281,7 @@ test("normalizeStoredSettings keeps only valid punch hole sets", () => {
 })
 
 test("loadProject fails when stored settings are not an object and keeps the entry", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   storage.setItem(
     PROJECT_STORAGE_KEY,
     JSON.stringify({
@@ -327,7 +298,7 @@ test("loadProject fails when stored settings are not an object and keeps the ent
 })
 
 test("loadProject salvages field-level corruption with fallbacks", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   storage.setItem(
     PROJECT_STORAGE_KEY,
     JSON.stringify({
@@ -351,7 +322,7 @@ test("loadProject salvages field-level corruption with fallbacks", () => {
 })
 
 test("saveProject reports quota failures and keeps existing projects", () => {
-  const storage = new FakeStorage()
+  const storage = memoryStorage()
   saveProject("First", initialSettings, storage)
   storage.quota = true
 
@@ -363,7 +334,7 @@ test("saveProject reports quota failures and keeps existing projects", () => {
 })
 
 test("storage operations degrade when storage is unavailable", () => {
-  const storage = new BrokenStorage()
+  const storage = brokenStorage()
 
   assert.deepEqual(listProjects(storage), [])
   const saved = saveProject("Ghost", initialSettings, storage)

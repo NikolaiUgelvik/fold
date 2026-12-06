@@ -52,7 +52,6 @@ function createPreview({
     pageSize: { width: 148.5, height: 210 },
     logicalPage,
     materialPreset,
-    opening: 65,
   })
 }
 
@@ -305,7 +304,6 @@ test("preserves nested Folded Sheet ownership and reader order across cut-and-st
       pageSize: { width: 105, height: 148.5 },
       logicalPage,
       materialPreset: "everyday",
-      opening: 65,
     })
     assert.equal(preview.units.length, 18)
     for (const [index, unit] of preview.units.entries()) {

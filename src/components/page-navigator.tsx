@@ -2,6 +2,7 @@ import { CheckSquare, Settings2 } from "lucide-react"
 import {
   type KeyboardEvent,
   memo,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { getFoldedSheetSides } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
+import { patternLabels, templateLabels } from "@/lib/page-labels"
 import { pageRange, parsePageSelection } from "@/lib/page-selection"
 import { countPageAppearanceOverrides, resolvePageAppearance, type Settings } from "@/lib/settings"
 
@@ -35,22 +37,6 @@ type SelectionGesture = {
   ctrlKey?: boolean
   metaKey?: boolean
   toggle?: boolean
-}
-
-const pageLabels: Record<Settings["pattern"] | Settings["customPages"][number]["type"], string> = {
-  dots: "Dotted",
-  cross: "Cross grid",
-  lines: "Lined",
-  grid: "Grid",
-  graph: "Graph paper",
-  fourLine: "Four-line",
-  slant: "Slant-line",
-  blank: "Blank",
-  title: "Title page",
-  "handwriting-index": "Index page (handwriting)",
-  index: "Index",
-  sudoku: "Sudoku",
-  "sudoku-solution": "Sudoku solutions",
 }
 
 type PageSelectionToolsProps = Pick<PageNavigatorProps, "document" | "currentPage"> & {
@@ -266,24 +252,27 @@ function PagePreviewCaption({
 }
 
 const PagePreviewRow = memo(function PagePreviewRow({
-  navigation,
+  settings,
+  document,
+  touchSelection,
+  onSelectPage,
   page,
+  focused,
   selected,
   tabIndex,
   onKeyDown,
   onFocus,
-}: {
-  navigation: PagePreviewListProps
+}: Pick<PagePreviewListProps, "settings" | "document" | "touchSelection" | "onSelectPage"> & {
   page: number
+  focused: boolean
   selected: boolean
   tabIndex: number
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>, page: number) => void
   onFocus: (page: number) => void
 }) {
-  const { settings, document, touchSelection, onSelectPage } = navigation
-  const focused = navigation.currentPage === page
   const appearance = resolvePageAppearance(settings, page)
-  const label = pageLabels[settings.customPages[page]?.type ?? appearance.pattern]
+  const customType = settings.customPages[page]?.type
+  const label = customType ? templateLabels[customType] : patternLabels[appearance.pattern]
   const overrideCount = countPageAppearanceOverrides(settings.pageAppearanceOverrides, page)
   const ratio = document.pageSize.width / document.pageSize.height
   return (
@@ -360,7 +349,8 @@ function getKeyboardPage(key: string, page: number, totalPages: number) {
 }
 
 function PagePreviewList(props: PagePreviewListProps) {
-  const { currentPage, document, selectedPages, editingDefaults, onSelectPage } = props
+  const { settings, currentPage, document, selectedPages, editingDefaults, touchSelection } = props
+  const { onSelectPage } = props
   const viewportRef = useRef<HTMLElement>(null)
   const pendingFocus = useRef(false)
   const [keyboardPage, setKeyboardPage] = useState(currentPage)
@@ -386,7 +376,7 @@ function PagePreviewList(props: PagePreviewListProps) {
     return () => observer.disconnect()
   }, [])
 
-  function revealPage(page: number) {
+  const revealPage = useCallback((page: number) => {
     const element = viewportRef.current
     if (!element) return
     const top = (page - 1) * ROW_HEIGHT
@@ -395,7 +385,7 @@ function PagePreviewList(props: PagePreviewListProps) {
       element.scrollTop = Math.max(0, top + ROW_HEIGHT - element.clientHeight)
     }
     setViewport({ top: element.scrollTop, height: element.clientHeight })
-  }
+  }, [])
 
   useEffect(() => {
     if (editingDefaults || !selectedPages.includes(currentPage)) return
@@ -420,30 +410,34 @@ function PagePreviewList(props: PagePreviewListProps) {
     }
   })
 
-  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, page: number) {
-    if (event.key === " ") {
+  const totalPages = document.totalPages
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLButtonElement>, page: number) => {
+      if (event.key === " ") {
+        event.preventDefault()
+        onSelectPage(page, {
+          shiftKey: event.shiftKey,
+          ctrlKey: event.ctrlKey,
+          metaKey: event.metaKey,
+          toggle: true,
+        })
+        return
+      }
+      if (event.key === "Enter") {
+        event.preventDefault()
+        onSelectPage(page, event)
+        return
+      }
+      const target = getKeyboardPage(event.key, page, totalPages)
+      if (target === null) return
       event.preventDefault()
-      onSelectPage(page, {
-        shiftKey: event.shiftKey,
-        ctrlKey: event.ctrlKey,
-        metaKey: event.metaKey,
-        toggle: true,
-      })
-      return
-    }
-    if (event.key === "Enter") {
-      event.preventDefault()
-      onSelectPage(page, event)
-      return
-    }
-    const target = getKeyboardPage(event.key, page, document.totalPages)
-    if (target === null) return
-    event.preventDefault()
-    pendingFocus.current = true
-    setKeyboardPage(target)
-    revealPage(target)
-    if (event.shiftKey || (!event.ctrlKey && !event.metaKey)) onSelectPage(target, event)
-  }
+      pendingFocus.current = true
+      setKeyboardPage(target)
+      revealPage(target)
+      if (event.shiftKey || (!event.ctrlKey && !event.metaKey)) onSelectPage(target, event)
+    },
+    [totalPages, onSelectPage, revealPage],
+  )
 
   return (
     <section
@@ -463,8 +457,12 @@ function PagePreviewList(props: PagePreviewListProps) {
           return (
             <PagePreviewRow
               key={page}
-              navigation={props}
+              settings={settings}
+              document={document}
+              touchSelection={touchSelection}
+              onSelectPage={onSelectPage}
               page={page}
+              focused={currentPage === page}
               selected={!editingDefaults && selected.has(page)}
               tabIndex={page === tabPage ? 0 : -1}
               onKeyDown={handleKeyDown}
@@ -508,7 +506,7 @@ export function PageNavigator(props: PageNavigatorProps) {
     onSelectionChange(pages, focusedPage)
   }
 
-  function selectPage(page: number, gesture: SelectionGesture) {
+  const selectPage = (page: number, gesture: SelectionGesture) => {
     const rangeAnchor = Math.max(1, Math.min(document.totalPages, anchor.current))
     const additive = gesture.ctrlKey || gesture.metaKey
     if (gesture.shiftKey) {
@@ -527,6 +525,15 @@ export function PageNavigator(props: PageNavigatorProps) {
     }
     selectPages([page], page)
   }
+
+  const latestSelectPage = useRef(selectPage)
+  useLayoutEffect(() => {
+    latestSelectPage.current = selectPage
+  })
+  const onSelectPage = useCallback(
+    (page: number, gesture: SelectionGesture) => latestSelectPage.current(page, gesture),
+    [],
+  )
 
   return (
     <section
@@ -576,7 +583,7 @@ export function PageNavigator(props: PageNavigatorProps) {
             : "Shift selects a range. Ctrl/⌘ toggles. Arrows navigate; Space toggles."}
         </p>
       </div>
-      <PagePreviewList {...props} touchSelection={touchSelection} onSelectPage={selectPage} />
+      <PagePreviewList {...props} touchSelection={touchSelection} onSelectPage={onSelectPage} />
     </section>
   )
 }
