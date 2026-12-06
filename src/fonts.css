@@ -1,4 +1,13 @@
 @font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 400 700;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url(/fonts/archivo-normal.woff2) format("woff2");
+}
+
+@font-face {
   font-family: "DM Serif Display";
   font-style: italic;
   font-weight: 400;

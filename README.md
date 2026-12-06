@@ -19,18 +19,23 @@ npm run build
 
 ## Editing a notebook
 
-The Pages navigator is the editing target. Click a page, Shift-click a range,
-or Ctrl/Cmd-click to toggle individual pages. **Select pages…** accepts ranges
-such as `3–16,21–24`, `all`, `odd`, and `even`, and includes Signature selection
-and a direct page jump. **Select multiple** exposes checkboxes for touch.
-Arrow keys navigate pages; Shift extends the selection and Space toggles a page.
+The Pages rail is the editing target. Click a page, Shift-click a range,
+or Ctrl/Cmd-click to toggle individual pages. Type ranges such as `3–16,21–24`,
+`all`, `odd`, or `even` in the **Select pages** field and press Enter, or use
+the **All**, **Odd**, and **Even** chips. For Coptic binding, click a Signature
+header to select the pages of that Signature. **Select multiple** shows
+checkboxes for touch. Left and Right move one page, Up and Down one row; Shift extends the selection
+and Space toggles a page. To go to a page, type its number in the page field of
+the preview toolbar and press Enter.
 
 Style, Layout, and page templates act on the same selection. Mixed values display
 **Mixed**; changing a field applies only that property, preserving the other
 values on each page. Artwork instead targets the current page or every page.
 **Notebook defaults** instead changes inherited appearance while preserving
-page customizations. Each customized appearance field has its own **Reset**;
+page customizations. Each customized appearance field shows a yellow dot and has its own reset button;
 resetting one field does not discard other customizations or content.
+**Reset all** at the bottom of the inspector resets all appearance values of the
+selected pages in one undo step. Templates and content stay.
 
 Choose **Cross grid (+)** under **Style → Pattern** for plus marks with
 independent horizontal/vertical stroke lengths, spacing, thickness, and color.
@@ -62,7 +67,7 @@ solutions page and copies its boards to the selection, solving any puzzles.
 
 Import SVG, PNG, JPEG, or WebP images under **Content → Artwork**. Each image is
 one placed object; imported SVG paths are not individually editable. Artwork is
-independent per page by default. **Move to shared artwork on every page** makes
+independent per page by default. **Move to every page** makes
 an image global; editing or deleting that shared image affects every page.
 Importing artwork while editing **Notebook defaults** creates shared artwork.
 Page-specific images appear in front of shared images, with ordering controls
@@ -83,11 +88,13 @@ notebook and reused by its placements. Large image collections or many saved
 copies can exhaust browser storage; a save warning means you must keep the tab
 open to avoid losing unsaved changes.
 
-Use **Page**, **Spread**, or **Physical** to inspect the notebook. **Fit**
-resets the flat preview zoom. Binding, paper, and punch guides are under
-**Notebook setup**. Preview paper colors do not paint PDF backgrounds.
+Use **Page**, **Spread**, or **Physical** in the top bar to inspect the notebook.
+**Fit** resets the flat preview zoom. Binding, paper, and punch guides are under
+**Notebook setup**: click the notebook summary (for example "A5 Coptic, 64 pages")
+in the top bar. Preview paper colors do not paint PDF backgrounds.
 On mobile, **Pages / Edit / Setup** switch the lower panel while the preview
-stays visible; **Panel height** adjusts the space for editing.
+stays visible. Drag the handle above the panel, or focus it and use the arrow
+keys, to change the **Panel height**.
 
 **Undo / Redo** (Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z, or Ctrl+Y) work across
 notebook edits. A bulk change is one action; continuous numeric/text editing

@@ -1,12 +1,45 @@
-import { FolderOpen, Printer, Redo2, Undo2 } from "lucide-react"
+import { Check, FolderOpen, Printer, Redo2, Settings2, Undo2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { SegmentedControl } from "@/components/ui/tabs"
 import { PROJECT_NAME_MAX } from "@/lib/project-storage"
+
+export type WorkspaceView = "page" | "spread" | "physical"
+
+const physicalUnsupported = "Physical Design Preview requires WebGL 2"
+
+function FoldMark() {
+  return (
+    <svg
+      viewBox="0 0 22 22"
+      aria-hidden="true"
+      className="size-6 shrink-0 rounded-[5px] bg-mark lg:size-[22px]"
+    >
+      <path
+        d="M6.5 5 H12.5 L15.5 8 V17 H6.5 Z M12.5 5 V8 H15.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function Divider() {
+  return <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-line lg:block" />
+}
 
 export function WorkspaceHeader({
   name,
   onNameChange,
   saveStatus,
+  saved,
+  view,
+  onViewChange,
+  physicalPreviewSupported,
+  notebookSummary,
+  onSetup,
   canUndo,
   canRedo,
   onUndo,
@@ -17,6 +50,12 @@ export function WorkspaceHeader({
   name: string
   onNameChange: (name: string) => void
   saveStatus: string
+  saved: boolean
+  view: WorkspaceView
+  onViewChange: (view: WorkspaceView) => void
+  physicalPreviewSupported: boolean
+  notebookSummary: string
+  onSetup: () => void
   canUndo: boolean
   canRedo: boolean
   onUndo: () => void
@@ -25,10 +64,14 @@ export function WorkspaceHeader({
   onPrint: () => void
 }) {
   return (
-    <header className="workspace-header border-b bg-background">
-      <div className="flex min-w-0 items-center gap-3">
-        <h1 className="shrink-0 font-serif text-display">Fold</h1>
-        <div className="min-w-0 flex-1 border-l pl-3">
+    <header className="workspace-header flex h-13 shrink-0 items-center gap-1 border-b bg-background px-3 text-foreground lg:grid lg:h-12 lg:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] lg:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 lg:pl-1">
+          <FoldMark />
+          <h1 className="sr-only text-base leading-5 font-bold lg:not-sr-only">Fold</h1>
+        </div>
+        <Divider />
+        <div className="flex min-w-0 flex-1 flex-col pl-1.5 lg:flex-row lg:items-center lg:gap-3 lg:pl-0">
           <label htmlFor="workspace-name" className="sr-only">
             Project name
           </label>
@@ -36,44 +79,87 @@ export function WorkspaceHeader({
             id="workspace-name"
             value={name}
             maxLength={PROJECT_NAME_MAX}
-            className="h-8 w-full border-transparent bg-transparent px-1 font-semibold shadow-none hover:border-input focus:border-input"
+            className="h-7 max-w-full min-w-0 truncate border-transparent field-sizing-content lg:w-auto bg-transparent px-1 font-semibold shadow-none hover:border-input focus-visible:border-ring lg:h-8 lg:max-w-60 lg:text-[13px]"
             onChange={(event) => onNameChange(event.target.value)}
           />
-          <p className="px-1 text-xs text-muted-foreground" role="status">
-            {saveStatus}
+          <p
+            className="flex shrink-0 items-center gap-1 px-1 text-xs leading-3.5 text-muted-foreground lg:px-0 lg:leading-4"
+            role="status"
+          >
+            {saved && <Check aria-hidden="true" className="hidden size-3.25 lg:block" />}
+            <span className="xl:hidden">{saved ? "Saved" : saveStatus}</span>
+            <span className="hidden xl:inline">{saveStatus}</span>
           </p>
         </div>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="hidden lg:block">
+        <SegmentedControl
+          ariaLabel="Preview mode"
+          value={view}
+          onChange={onViewChange}
+          className="w-auto"
+          itemClassName="px-3.5"
+          options={[
+            { value: "page", label: "Page" },
+            { value: "spread", label: "Spread" },
+            {
+              value: "physical",
+              label: "Physical",
+              disabled: !physicalPreviewSupported,
+              title: physicalPreviewSupported ? undefined : physicalUnsupported,
+            },
+          ]}
+        />
+        {!physicalPreviewSupported && (
+          <span className="sr-only">
+            {physicalUnsupported}. Page and Spread previews are available.
+          </span>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center gap-1 lg:justify-end">
         <Button
           variant="outline"
-          size="icon-sm"
-          className="size-11"
+          className="hidden max-w-60 lg:inline-flex"
+          aria-label={`Notebook setup: ${notebookSummary}`}
+          title={`Notebook setup: ${notebookSummary}`}
+          onClick={onSetup}
+        >
+          <Settings2 aria-hidden="true" />
+          <span className="truncate">{notebookSummary}</span>
+        </Button>
+        <Divider />
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label="Undo"
           title="Undo (Ctrl/Cmd+Z)"
           disabled={!canUndo}
           onClick={onUndo}
         >
-          <Undo2 />
+          <Undo2 className="size-4.5 lg:size-4" />
         </Button>
         <Button
-          variant="outline"
-          size="icon-sm"
-          className="size-11"
+          variant="ghost"
+          size="icon"
           aria-label="Redo"
           title="Redo (Ctrl/Cmd+Shift+Z)"
           disabled={!canRedo}
           onClick={onRedo}
         >
-          <Redo2 />
+          <Redo2 className="size-4.5 lg:size-4" />
         </Button>
-        <Button variant="outline" onClick={onProjects}>
-          <FolderOpen />
-          Projects
+        <Button
+          variant="ghost"
+          aria-label="Projects"
+          className="w-11 lg:w-auto"
+          onClick={onProjects}
+        >
+          <FolderOpen className="size-4.5 lg:size-4" aria-hidden="true" />
+          <span className="hidden lg:inline">Projects</span>
         </Button>
-        <Button onClick={onPrint}>
-          <Printer />
-          Print / PDF
+        <Button aria-label="Print / PDF" className="w-11 lg:w-auto" onClick={onPrint}>
+          <Printer className="size-4.5 lg:size-4" aria-hidden="true" />
+          <span className="hidden lg:inline">Print / PDF</span>
         </Button>
       </div>
     </header>

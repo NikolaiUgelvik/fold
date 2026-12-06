@@ -1,18 +1,27 @@
-import { createContext, type ReactNode, useContext, useId, useState } from "react"
+import { Copy, Dices, Info, RotateCcw } from "lucide-react"
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useContext,
+  useId,
+  useState,
+} from "react"
 
 import { ArtworkEditor, type ArtworkEditorProps } from "@/components/artwork-editor"
 import {
+  ChangedMarker,
   CheckboxField,
   ColorField,
   Field,
   type FieldMetadata,
-  FieldRow,
+  HelpTip,
   NumberField,
   SelectControl,
 } from "@/components/form-controls"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { TabBar, TabBarTrigger, Tabs, TabsContent } from "@/components/ui/tabs"
+import { fieldBoxClassName, Input } from "@/components/ui/input"
+import { SegmentedControl, TabBar, TabBarTrigger, Tabs, TabsContent } from "@/components/ui/tabs"
 import { isPageNumberTextSupported, numberFonts } from "@/lib/font-loading"
 import {
   changeSelectedTemplate,
@@ -36,6 +45,7 @@ import {
 } from "@/lib/settings"
 import { SUDOKU_MAX_BOARDS } from "@/lib/sudoku"
 import type { SudokuDifficulty } from "@/lib/sudoku-difficulty"
+import { cn } from "@/lib/utils"
 
 export type PagePropertiesProps = {
   settings: Settings
@@ -131,8 +141,70 @@ function useAppearanceField<Key extends AppearanceKey>(key: Key) {
   }
 }
 
-function SectionTitle({ children }: { children: string }) {
-  return <h3 className="text-sm font-semibold text-foreground">{children}</h3>
+/** Inspector section: 12/600 title with an optional help icon or action, and a top border. */
+function Section({
+  title,
+  help,
+  aside,
+  children,
+}: {
+  title: string
+  help?: string
+  aside?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="inspector-section">
+      <div className="inspector-section-header">
+        <h3 className="inspector-section-title">{title}</h3>
+        {help && <HelpTip text={help} />}
+        <span className="flex-1" />
+        {aside}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Note({ children, className }: { children: ReactNode; className?: string }) {
+  return <p className={cn("text-xs leading-4 text-muted-foreground", className)}>{children}</p>
+}
+
+/** A property row for controls that a label element cannot name (segmented controls, toggle pairs). */
+function PropertyRow({
+  label,
+  changed = false,
+  mixed = false,
+  help,
+  children,
+  trailing,
+}: {
+  label: string
+  changed?: boolean
+  mixed?: boolean
+  help?: string
+  children: ReactNode
+  trailing?: ReactNode
+}) {
+  return (
+    <div className="inspector-row" data-changed={changed || undefined}>
+      <div className="inspector-row-label">
+        {changed && <ChangedMarker />}
+        <span
+          className={cn(
+            "min-w-0 flex-1 text-xs leading-4",
+            changed ? "font-semibold text-foreground" : "text-muted-foreground",
+          )}
+        >
+          {label}
+          {mixed && <span className="block text-muted-foreground font-normal">Mixed</span>}
+        </span>
+        {help && <HelpTip text={help} />}
+        {trailing}
+      </div>
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">{children}</div>
+    </div>
+  )
 }
 
 function NumberSettingField({
@@ -144,9 +216,11 @@ function NumberSettingField({
   min: number
   max: number
   step?: number
+  unit?: string
+  hint?: string
 }) {
   const field = useAppearanceField(setting)
-  return <NumberField {...props} {...field} />
+  return <NumberField {...props} hintDisplay="help" {...field} />
 }
 
 function ColorSettingField({
@@ -180,11 +254,19 @@ function SelectSettingField<Key extends StringSettingKey>({
   const id = useId()
   const { value, state, onReset, onChange } = useAppearanceField(setting)
   return (
-    <Field label={label} htmlFor={id} hint={hint} state={state} onReset={onReset}>
+    <Field
+      label={label}
+      htmlFor={id}
+      hint={hint}
+      hintDisplay="help"
+      state={state}
+      onReset={onReset}
+    >
       <SelectControl
         id={id}
         value={value}
         options={options}
+        ariaDescribedBy={hint ? `${id}-hint` : undefined}
         onChange={(next) => onChange(next as ResolvedPageAppearance[Key])}
       />
     </Field>
@@ -193,69 +275,70 @@ function SelectSettingField<Key extends StringSettingKey>({
 
 const pointPatternFields = {
   dots: {
-    size: { setting: "dotSize", label: "Dot size (mm)", min: 0.05, max: 2 },
+    size: { setting: "dotSize", label: "Dot size", min: 0.05, max: 2 },
     spacing: "dotSpacing",
-    color: { setting: "dotColor", label: "Dot color" },
+    color: { setting: "dotColor", label: "Color" },
   },
   cross: {
-    size: { setting: "crossLineWidth", label: "Thickness (mm)", min: 0.05, max: 1 },
+    size: { setting: "crossLineWidth", label: "Thickness", min: 0.05, max: 1 },
     spacing: "crossSpacing",
-    color: { setting: "crossColor", label: "Cross color" },
+    color: { setting: "crossColor", label: "Color" },
   },
 } as const
 
-function PointPatternSection({ pattern }: { pattern: "dots" | "cross" }) {
+function PointPatternFields({ pattern }: { pattern: "dots" | "cross" }) {
   const fields = pointPatternFields[pattern]
   return (
     <>
       {pattern === "cross" && (
         <>
-          <FieldRow>
-            <NumberSettingField
-              setting="crossHorizontalLength"
-              label="Horizontal length (mm)"
-              min={0.1}
-              max={10}
-              step={0.1}
-            />
-            <NumberSettingField
-              setting="crossVerticalLength"
-              label="Vertical length (mm)"
-              min={0.1}
-              max={10}
-              step={0.1}
-            />
-          </FieldRow>
-          <p className="text-xs leading-4 text-muted-foreground">
-            Lengths span each full stroke, from end to end.
-          </p>
+          <NumberSettingField
+            setting="crossHorizontalLength"
+            label="Horizontal length"
+            unit="mm"
+            min={0.1}
+            max={10}
+            step={0.1}
+            hint="Lengths span each full stroke, from end to end."
+          />
+          <NumberSettingField
+            setting="crossVerticalLength"
+            label="Vertical length"
+            unit="mm"
+            min={0.1}
+            max={10}
+            step={0.1}
+            hint="Lengths span each full stroke, from end to end."
+          />
         </>
       )}
-      <FieldRow>
-        <NumberSettingField {...fields.size} step={0.05} />
-        <NumberSettingField
-          setting={fields.spacing}
-          label="Spacing (mm)"
-          min={2}
-          max={20}
-          step={0.5}
-        />
-      </FieldRow>
+      <NumberSettingField {...fields.size} unit="mm" step={0.05} />
+      <NumberSettingField
+        setting={fields.spacing}
+        label="Spacing"
+        unit="mm"
+        min={2}
+        max={20}
+        step={0.5}
+      />
       {pattern === "dots" && (
         <>
-          <FieldRow>
-            <NumberSettingField setting="dotMajorEvery" label="Major interval" min={0} max={20} />
-            <NumberSettingField
-              setting="dotMajorSize"
-              label="Major size (mm)"
-              min={0.05}
-              max={4}
-              step={0.05}
-            />
-          </FieldRow>
-          <p className="text-xs leading-4 text-muted-foreground">
-            Set the interval to 0 to disable major dots.
-          </p>
+          <NumberSettingField
+            setting="dotMajorEvery"
+            label="Major every"
+            unit="dots"
+            min={0}
+            max={20}
+            hint="Set the interval to 0 to disable major dots."
+          />
+          <NumberSettingField
+            setting="dotMajorSize"
+            label="Major size"
+            unit="mm"
+            min={0.05}
+            max={4}
+            step={0.05}
+          />
         </>
       )}
       <ColorSettingField {...fields.color} />
@@ -263,45 +346,50 @@ function PointPatternSection({ pattern }: { pattern: "dots" | "cross" }) {
   )
 }
 
-function LinePatternSection({ graph }: { graph: boolean }) {
+function LinePatternFields({ graph }: { graph: boolean }) {
   return (
     <>
-      <FieldRow>
-        <NumberSettingField
-          setting="lineWidth"
-          label={graph ? "Thin width (mm)" : "Line width (mm)"}
-          min={0.05}
-          max={1}
-          step={0.05}
-        />
-        <NumberSettingField
-          setting="lineSpacing"
-          label={graph ? "Cell size (mm)" : "Spacing (mm)"}
-          min={3}
-          max={20}
-          step={0.5}
-        />
-      </FieldRow>
-      <ColorSettingField setting="lineColor" label={graph ? "Thin line color" : "Line color"} />
+      <NumberSettingField
+        setting="lineWidth"
+        label={graph ? "Thin width" : "Line width"}
+        unit="mm"
+        min={0.05}
+        max={1}
+        step={0.05}
+      />
+      <NumberSettingField
+        setting="lineSpacing"
+        label={graph ? "Cell size" : "Spacing"}
+        unit="mm"
+        min={3}
+        max={20}
+        step={0.5}
+      />
+      <ColorSettingField setting="lineColor" label={graph ? "Thin color" : "Color"} />
     </>
   )
 }
 
-function GraphSection() {
+function GraphFields() {
   const { value, onChange, ...metadata } = useAppearanceField("graphCompleteBlocks")
   return (
     <>
-      <FieldRow>
-        <NumberSettingField setting="graphMajorEvery" label="Cells per block" min={2} max={20} />
-        <NumberSettingField
-          setting="graphMajorLineWidth"
-          label="Thick width (mm)"
-          min={0.05}
-          max={2}
-          step={0.05}
-        />
-      </FieldRow>
-      <ColorSettingField setting="graphMajorColor" label="Thick line color" />
+      <NumberSettingField
+        setting="graphMajorEvery"
+        label="Cells per block"
+        unit="cells"
+        min={2}
+        max={20}
+      />
+      <NumberSettingField
+        setting="graphMajorLineWidth"
+        label="Thick width"
+        unit="mm"
+        min={0.05}
+        max={2}
+        step={0.05}
+      />
+      <ColorSettingField setting="graphMajorColor" label="Thick color" />
       <CheckboxField
         checked={value}
         onChange={onChange}
@@ -313,6 +401,64 @@ function GraphSection() {
   )
 }
 
+const slantAngleField = (
+  <NumberSettingField
+    setting="slantAngle"
+    label="Angle"
+    unit="°"
+    min={5}
+    max={45}
+    hint="Angle from vertical, in degrees."
+  />
+)
+
+const patternSectionTitles: Record<PageAppearance["pattern"], string> = {
+  dots: "Dots",
+  cross: "Crosses",
+  lines: "Lines",
+  grid: "Grid",
+  graph: "Graph paper",
+  fourLine: "Four-line",
+  slant: "Slant lines",
+  blank: "Blank",
+}
+
+/** The fields of one pattern; null when the pattern has none. */
+function patternFields(pattern: PageAppearance["pattern"] | undefined): ReactNode {
+  switch (pattern) {
+    case undefined:
+      return (
+        <Note>
+          Patterns are mixed. Choose a pattern to edit its specific settings across the selection.
+        </Note>
+      )
+    case "blank":
+      return null
+    case "dots":
+    case "cross":
+      return <PointPatternFields pattern={pattern} />
+    default:
+      return (
+        <>
+          <LinePatternFields graph={pattern === "graph"} />
+          {pattern === "fourLine" && (
+            <NumberSettingField
+              setting="fourLineGap"
+              label="Group gap"
+              unit="mm"
+              min={0}
+              max={20}
+              step={0.5}
+              hint="Four lines per group, with a wider gap between groups for handwriting practice."
+            />
+          )}
+          {pattern === "slant" && slantAngleField}
+          {pattern === "graph" && <GraphFields />}
+        </>
+      )
+  }
+}
+
 function PatternDetails({
   pattern,
   overlayPattern,
@@ -320,53 +466,30 @@ function PatternDetails({
   pattern: PageAppearance["pattern"] | undefined
   overlayPattern: PageAppearance["overlayPattern"] | undefined
 }) {
-  let patternFields: ReactNode
-  switch (pattern) {
-    case undefined:
-      patternFields = (
-        <p className="text-xs leading-4 text-muted-foreground">
-          Patterns are mixed. Choose a pattern to edit its specific settings across the selection.
-        </p>
-      )
-      break
-    case "blank":
-      patternFields = null
-      break
-    case "dots":
-    case "cross":
-      patternFields = <PointPatternSection pattern={pattern} />
-      break
-    default:
-      patternFields = <LinePatternSection graph={pattern === "graph"} />
-  }
+  const fields = patternFields(pattern)
+  const slantOverlay = overlayPattern === "slant" && pattern !== "slant"
   return (
     <>
-      {patternFields}
-      {pattern === "fourLine" && (
-        <>
-          <NumberSettingField
-            setting="fourLineGap"
-            label="Group gap (mm)"
-            min={0}
-            max={20}
-            step={0.5}
-          />
-          <p className="text-xs leading-4 text-muted-foreground">
-            Four lines per group, with a wider gap between groups for handwriting practice.
-          </p>
-        </>
+      {fields && (
+        <Section title={pattern ? patternSectionTitles[pattern] : "Pattern settings"}>
+          {fields}
+        </Section>
       )}
-      {(pattern === "slant" || overlayPattern === "slant") && (
-        <NumberSettingField setting="slantAngle" label="Angle from vertical (°)" min={5} max={45} />
+      {slantOverlay && (
+        <Section
+          title="Slant overlay"
+          help="Slant lines are drawn over the page pattern using its spacing, width, and color."
+        >
+          {slantAngleField}
+        </Section>
       )}
-      {pattern === "graph" && <GraphSection />}
     </>
   )
 }
 
 function TemplateSuppressionNotice() {
   return (
-    <p className="rounded-md border bg-muted p-3 text-sm leading-5 text-muted-foreground">
+    <p className="rounded-md border bg-muted px-3 py-2 text-xs leading-4 text-muted-foreground">
       The selection includes title, index, or Sudoku templates, which replace the pattern and
       border. Select only default pages, or choose Default page in Content, to edit these settings.
       Existing appearance values are retained.
@@ -379,8 +502,7 @@ function StyleTab({ templatesSuppressStyle }: { templatesSuppressStyle: boolean 
   const overlay = useAppearanceField("overlayPattern")
   return (
     <TabsContent value="style" className="mt-0">
-      <section className="grid gap-3 border-b p-4.5">
-        <SectionTitle>Page pattern</SectionTitle>
+      <Section title="Pattern">
         {templatesSuppressStyle ? (
           <TemplateSuppressionNotice />
         ) : (
@@ -388,14 +510,16 @@ function StyleTab({ templatesSuppressStyle }: { templatesSuppressStyle: boolean 
             <SelectSettingField setting="pattern" label="Pattern" options={patternLabels} />
             <SelectSettingField
               setting="overlayPattern"
-              label="Overlay pattern"
+              label="Overlay"
               options={{ none: "None", slant: "Slant lines" }}
               hint="Slant lines are drawn over the page pattern using its spacing, width, and color."
             />
-            <PatternDetails pattern={pattern.value} overlayPattern={overlay.value} />
           </>
         )}
-      </section>
+      </Section>
+      {!templatesSuppressStyle && (
+        <PatternDetails pattern={pattern.value} overlayPattern={overlay.value} />
+      )}
     </TabsContent>
   )
 }
@@ -403,7 +527,7 @@ function StyleTab({ templatesSuppressStyle }: { templatesSuppressStyle: boolean 
 function NumberVisibilityField() {
   const { value, state, onReset, onChange } = useAppearanceField("numberVisible")
   return (
-    <Field label="Page numbers" htmlFor="numbered-pages" state={state} onReset={onReset}>
+    <Field label="Numbers" htmlFor="numbered-pages" state={state} onReset={onReset}>
       <SelectControl
         id="numbered-pages"
         value={value === undefined ? undefined : value ? "shown" : "hidden"}
@@ -418,17 +542,19 @@ function PageNumberTextField() {
   const { value, state, onReset, onChange } = useAppearanceField("pageNumberText")
   return (
     <Field
-      label="Displayed number"
+      label="Displayed"
       htmlFor="displayed-page-number"
       state={state}
       onReset={onReset}
-      hint="Up to 24 English letters, numbers, spaces, or punctuation. Editing applies the same text to every selected page. Clear or reset to restore each page’s automatic number."
+      hintDisplay="help"
+      hint="Displayed number: up to 24 English letters, numbers, spaces, or punctuation. Editing applies the same text to every selected page. Clear or reset to restore each page’s automatic number."
     >
       <Input
         id="displayed-page-number"
         value={value ?? ""}
         placeholder={value === undefined ? "Mixed" : "Automatic"}
         maxLength={24}
+        aria-describedby="displayed-page-number-hint"
         onChange={(event) => {
           const text = event.target.value
           if (!isPageNumberTextSupported(text)) return
@@ -458,30 +584,76 @@ function NumberFontField() {
   )
 }
 
-function NumberStyleField({
-  setting,
-  label,
-}: {
-  setting: "numberBold" | "numberItalic"
-  label: string
-}) {
-  const id = useId()
-  const { value, state, onReset, onChange } = useAppearanceField(setting)
-  const mixed = value === undefined
+function isChanged(state: FieldMetadata["state"]) {
+  return state === "custom" || state === "mixed"
+}
+
+const resetButtonClassName =
+  "relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none after:absolute after:-inset-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background lg:size-6 lg:after:-inset-1"
+
+/** Bold and Italic: two separate overrides shown as one "Style" row of toggle buttons. */
+function NumberStyleRow() {
+  const bold = useAppearanceField("numberBold")
+  const italic = useAppearanceField("numberItalic")
+  const toggles = [
+    { label: "Bold", field: bold, glyph: <strong className="font-bold">B</strong> },
+    { label: "Italic", field: italic, glyph: <em className="font-bold">I</em> },
+  ]
+  const mixed = toggles.some(({ field }) => field.value === undefined)
   return (
-    <Field label={label} htmlFor={id} state={state} onReset={onReset}>
-      <Button
-        id={id}
-        type="button"
-        variant="outline"
-        aria-pressed={mixed ? "mixed" : value}
-        className={value ? "border-ring bg-accent text-accent-strong" : ""}
-        onClick={() => onChange(!value)}
-      >
-        {setting === "numberBold" ? <strong>B</strong> : <em>I</em>}
-        {mixed ? "Mixed" : value ? "On" : "Off"}
-      </Button>
-    </Field>
+    <PropertyRow
+      label="Style"
+      changed={toggles.some(({ field }) => isChanged(field.state))}
+      mixed={mixed}
+    >
+      {toggles.map(({ label, field, glyph }) => (
+        <Button
+          key={label}
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label={label}
+          aria-pressed={field.value === undefined ? "mixed" : field.value}
+          title={field.value === undefined ? `${label}: mixed` : label}
+          className={cn(
+            "text-sm",
+            field.value === undefined && "border-dashed border-border-strong bg-background",
+          )}
+          onClick={() => field.onChange(!field.value)}
+        >
+          {glyph}
+        </Button>
+      ))}
+      {toggles.map(({ label, field }) =>
+        field.state === "mixed" || field.state === "custom" ? (
+          <span key={`${label}-status`} className="sr-only">
+            {label}{" "}
+            {field.state === "mixed"
+              ? "changed on some selected pages"
+              : "changed from notebook default"}
+          </span>
+        ) : null,
+      )}
+      <span className="flex-1" />
+      {toggles.map(({ label, field }) =>
+        field.onReset ? (
+          <button
+            key={`${label}-reset`}
+            type="button"
+            data-slot="field-reset"
+            className={resetButtonClassName}
+            aria-label={`Reset ${label} to notebook defaults`}
+            title={`Reset ${label.toLowerCase()} to notebook default`}
+            onClick={field.onReset}
+          >
+            <span aria-hidden="true" className="text-xs font-semibold">
+              {label === "Bold" ? "B" : "I"}
+            </span>
+            <RotateCcw aria-hidden="true" className="size-3" />
+          </button>
+        ) : null,
+      )}
+    </PropertyRow>
   )
 }
 
@@ -496,73 +668,70 @@ function LayoutTab({
   const maxMargin = Math.max(...appearances.map((appearance) => appearance.margin))
   return (
     <TabsContent value="layout" className="mt-0">
-      <section className="grid gap-3 border-b p-4.5">
-        <SectionTitle>Margins & border</SectionTitle>
-        <FieldRow>
-          <NumberSettingField setting="margin" label="Margin (mm)" min={0} max={30} />
-          <NumberSettingField
-            setting="gutterMargin"
-            label="Gutter (mm)"
-            min={0}
-            max={Math.max(0, pageSize.width - maxMargin * 2 - 10)}
-            step={0.5}
-          />
-        </FieldRow>
-        <p className="text-xs leading-4 text-muted-foreground">
-          The gutter is added to the binding-side margin.
-        </p>
+      <Section title="Margins">
+        <NumberSettingField setting="margin" label="Margin" unit="mm" min={0} max={30} />
+        <NumberSettingField
+          setting="gutterMargin"
+          label="Gutter"
+          unit="mm"
+          min={0}
+          max={Math.max(0, pageSize.width - maxMargin * 2 - 10)}
+          step={0.5}
+        />
+        <Note>The gutter is added to the binding-side margin.</Note>
+      </Section>
+      <Section title="Border">
         {templatesSuppressStyle ? (
           <TemplateSuppressionNotice />
         ) : (
-          <FieldRow>
+          <>
             <NumberSettingField
               setting="borderWidth"
-              label="Border (mm)"
+              label="Width"
+              unit="mm"
               min={0}
               max={2}
               step={0.1}
             />
             <ColorSettingField setting="borderColor" label="Border color" />
-          </FieldRow>
+          </>
         )}
-      </section>
-      <section className="grid gap-3 border-b p-4.5">
-        <SectionTitle>Numbering</SectionTitle>
-        <FieldRow>
-          {editingDefaults ? (
-            <SelectSettingField
-              setting="numberVisibility"
-              label="Page numbers"
-              options={{
-                both: "Left & right",
-                right: "Right only",
-                left: "Left only",
-                none: "Hidden",
-              }}
-            />
-          ) : (
-            <NumberVisibilityField />
-          )}
+      </Section>
+      <Section
+        title="Page numbers"
+        help="Number styling is retained when numbers are hidden. Title pages inherit hidden numbers unless customized."
+      >
+        {editingDefaults ? (
           <SelectSettingField
-            setting="numberPosition"
-            label="Position"
-            options={{ outer: "Outer corners", center: "Centered" }}
+            setting="numberVisibility"
+            label="Numbers"
+            options={{
+              both: "Left & right",
+              right: "Right only",
+              left: "Left only",
+              none: "Hidden",
+            }}
           />
-        </FieldRow>
+        ) : (
+          <NumberVisibilityField />
+        )}
+        <SelectSettingField
+          setting="numberPosition"
+          label="Position"
+          options={{ outer: "Outer corners", center: "Centered" }}
+        />
         {!editingDefaults && <PageNumberTextField />}
         <NumberFontField />
         <NumberSettingField
           setting="numberFontSize"
-          label="Size (pt)"
+          label="Size"
+          unit="pt"
           min={4}
           max={72}
           step={0.5}
         />
         <ColorSettingField setting="numberColor" label="Number color" />
-        <FieldRow>
-          <NumberStyleField setting="numberBold" label="Bold" />
-          <NumberStyleField setting="numberItalic" label="Italic" />
-        </FieldRow>
+        <NumberStyleRow />
         {editingDefaults && (
           <NumberField
             label="Automatic sequence starts at"
@@ -573,11 +742,7 @@ function LayoutTab({
             onChange={(value) => onSettingsChange("firstPage", value)}
           />
         )}
-        <p className="text-xs leading-4 text-muted-foreground">
-          Number styling is retained when numbers are hidden. Title pages inherit hidden numbers
-          unless customized.
-        </p>
-      </section>
+      </Section>
     </TabsContent>
   )
 }
@@ -631,12 +796,17 @@ function ContentTextField({
     <Field
       label={label}
       htmlFor={id}
+      layout={multiline ? "stack" : "row"}
       hint={multiline ? "Use one entry per line. Put a | before its page number." : undefined}
     >
       {multiline ? (
         <textarea
           {...inputProps}
-          className="border-input placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 min-h-32 w-full resize-y rounded-md border bg-card px-3 py-2 text-sm shadow-xs outline-none focus-visible:ring-3"
+          aria-describedby={`${id}-hint`}
+          className={cn(
+            fieldBoxClassName,
+            "min-h-32 w-full resize-y px-2 py-1.5 text-base placeholder:text-muted-foreground lg:text-xs",
+          )}
         />
       ) : (
         <Input {...inputProps} />
@@ -645,14 +815,19 @@ function ContentTextField({
   )
 }
 
-const sudokuDifficultyOptions = { easy: "Easy", medium: "Medium", hard: "Hard" } satisfies Record<
-  SudokuDifficulty,
-  string
->
+const sudokuDifficultyOptions = (
+  [
+    ["easy", "Easy"],
+    ["medium", "Medium"],
+    ["hard", "Hard"],
+  ] as const satisfies readonly (readonly [SudokuDifficulty, string])[]
+).map(([value, label]) => ({ value, label }))
 
 const boardCountOptions = Object.fromEntries(
   Array.from({ length: SUDOKU_MAX_BOARDS }, (_, index) => [String(index + 1), String(index + 1)]),
 )
+
+const wideButtonClassName = "h-auto min-h-11 w-full whitespace-normal py-1.5 lg:h-auto lg:min-h-8"
 
 function SudokuControls({
   settings,
@@ -664,6 +839,7 @@ function SudokuControls({
   variant: "sudoku" | "sudoku-solution"
   onEdit: (edit: SudokuSelectionEdit) => void
 }) {
+  const helpId = useId()
   const noun = variant === "sudoku" ? "puzzles" : "solutions"
   const difficulty = selectionValue(selectedPages, (page) => {
     const content = settings.customPages[page]
@@ -673,27 +849,54 @@ function SudokuControls({
     const content = settings.customPages[page]
     return content?.type === variant ? String(content.boards.length) : undefined
   })
+  const generationHelp = `Generation creates different ${noun} for each selected page. ${
+    variant === "sudoku"
+      ? `Copy uses the focused page’s ${noun}, count, and difficulty on every selected page.`
+      : "Copy uses the chosen page’s boards, count, and difficulty on every selected page — puzzles are solved, solutions are copied as is."
+  }`
   return (
     <>
-      <Field label="Difficulty" htmlFor="sudoku-difficulty">
-        <SelectControl
-          id="sudoku-difficulty"
+      <PropertyRow
+        label="Difficulty"
+        mixed={difficulty === undefined}
+        help={`Easy uses single-candidate cells. Medium also requires finding a digit’s only possible position in a row, column, or box. Hard needs techniques beyond those singles. Changing difficulty replaces every selected page’s ${noun} while keeping its own board count.`}
+      >
+        <SegmentedControl
+          ariaLabel="Difficulty"
           value={difficulty}
           options={sudokuDifficultyOptions}
-          onChange={(value) =>
-            onEdit({ type: "difficulty", difficulty: value as SudokuDifficulty })
-          }
+          itemClassName="px-1"
+          onChange={(value) => {
+            if (value !== difficulty) onEdit({ type: "difficulty", difficulty: value })
+          }}
         />
-      </Field>
-      <Field label="Boards per page" htmlFor="sudoku-board-count">
+      </PropertyRow>
+      <Field
+        label="Boards per page"
+        htmlFor="sudoku-board-count"
+        hintDisplay="help"
+        hint={
+          variant === "sudoku"
+            ? `Each 9×9 puzzle has a unique solution and fits within its page’s margins. Changing board count retains each page’s own remaining ${noun} and generates only additional boards.`
+            : "Choosing this template on a Sudoku page replaces its puzzles with their solutions. Each solution is the unique completion of its puzzle and fits within its page’s margins. Changing board count retains each page’s own remaining solutions and generates only additional boards."
+        }
+      >
         <SelectControl
           id="sudoku-board-count"
           value={count}
           options={boardCountOptions}
+          ariaDescribedBy="sudoku-board-count-hint"
           onChange={(value) => onEdit({ type: "count", count: Number(value) })}
         />
       </Field>
-      <Button type="button" variant="outline" onClick={() => onEdit({ type: "generate" })}>
+      <Button
+        type="button"
+        variant="outline"
+        className={wideButtonClassName}
+        aria-describedby={helpId}
+        onClick={() => onEdit({ type: "generate" })}
+      >
+        <Dices aria-hidden="true" />
         Generate unique {noun} per page
       </Button>
       <SudokuCopyControls
@@ -702,23 +905,16 @@ function SudokuControls({
         currentPage={currentPage}
         variant={variant}
         noun={noun}
+        helpId={helpId}
         onEdit={onEdit}
       />
-      <p className="text-xs leading-4 text-muted-foreground">
-        Generation creates different {noun} for each selected page.{" "}
-        {variant === "sudoku"
-          ? `Copy uses the focused page’s ${noun}, count, and difficulty on every selected page.`
-          : "Copy uses the chosen page’s boards, count, and difficulty on every selected page — puzzles are solved, solutions are copied as is."}
-      </p>
-      <p className="text-xs leading-4 text-muted-foreground">
-        Easy uses single-candidate cells. Medium also requires finding a digit’s only possible
-        position in a row, column, or box. Hard needs techniques beyond those singles. Changing
-        difficulty replaces every selected page’s {noun} while keeping its own board count.
-      </p>
-      <p className="text-xs leading-4 text-muted-foreground">
-        {variant === "sudoku"
-          ? `Each 9×9 puzzle has a unique solution and fits within its page’s margins. Changing board count retains each page’s own remaining ${noun} and generates only additional boards.`
-          : "Choosing this template on a Sudoku page replaces its puzzles with their solutions. Each solution is the unique completion of its puzzle and fits within its page’s margins. Changing board count retains each page’s own remaining solutions and generates only additional boards."}
+      <p className="flex items-start gap-1.5 text-xs leading-4 text-muted-foreground">
+        <span className="min-w-0 flex-1">
+          {variant === "sudoku"
+            ? "Each puzzle has one solution. Pattern and border are hidden on Sudoku pages."
+            : "Each solution completes its puzzle. Pattern and border are hidden on these pages."}
+        </span>
+        <HelpTip text={generationHelp} id={helpId} />
       </p>
     </>
   )
@@ -730,22 +926,28 @@ function SudokuCopyControls({
   currentPage,
   variant,
   noun,
+  helpId,
   onEdit,
 }: Pick<PagePropertiesProps, "settings" | "selectedPages" | "currentPage"> & {
   variant: "sudoku" | "sudoku-solution"
   noun: string
+  helpId: string
   onEdit: (edit: SudokuSelectionEdit) => void
 }) {
   const sourcePage = selectedPages.includes(currentPage) ? currentPage : selectedPages[0]
   if (variant === "sudoku") {
-    if (selectedPages.length <= 1) return null
+    const single = selectedPages.length <= 1
     return (
       <Button
         type="button"
         variant="outline"
-        className="h-auto whitespace-normal py-2"
+        className={wideButtonClassName}
+        disabled={single}
+        title={single ? "Select more than one page to copy puzzles to them." : undefined}
+        aria-describedby={helpId}
         onClick={() => onEdit({ type: "copy", sourcePage })}
       >
+        <Copy aria-hidden="true" />
         Copy page {displayedPage(settings, sourcePage)} {noun} to selection
       </Button>
     )
@@ -769,9 +971,81 @@ function SudokuCopyControls({
         options={Object.fromEntries(
           sourceCandidates.map((page) => [String(page), `Page ${displayedPage(settings, page)}`]),
         )}
+        ariaDescribedBy={helpId}
         onChange={(value) => onEdit({ type: "copy", sourcePage: Number(value) })}
       />
     </Field>
+  )
+}
+
+const templateHelp =
+  "Title, index, and Sudoku templates replace the pattern and border. Title templates hide page numbers by default; appearance overrides are retained."
+
+/** Notes and fields for the chosen template. */
+function TemplateFields({
+  template,
+  onSudokuEdit,
+  ...props
+}: PagePropertiesProps & {
+  template: string | undefined
+  onSudokuEdit: ComponentProps<typeof SudokuControls>["onEdit"]
+}) {
+  return (
+    <>
+      {template === undefined && (
+        <Note>
+          Templates are mixed. Choose a template before editing content. Pages already using that
+          template keep their existing content.
+        </Note>
+      )}
+      {template === "handwriting-index" && (
+        <Note>
+          Ruled rows for handwritten entries and page numbers. Nothing to type before printing.
+        </Note>
+      )}
+      {template === "title" && (
+        <>
+          <ContentTextField
+            {...props}
+            template="title"
+            field="title"
+            label="Title"
+            maxLength={40}
+            placeholder="My Notebook"
+          />
+          <ContentTextField
+            {...props}
+            template="title"
+            field="subtitle"
+            label="Subtitle"
+            maxLength={60}
+            placeholder="Name or date"
+          />
+        </>
+      )}
+      {template === "index" && (
+        <>
+          <ContentTextField
+            {...props}
+            template="index"
+            field="title"
+            label="Heading"
+            maxLength={40}
+          />
+          <ContentTextField
+            {...props}
+            template="index"
+            field="entries"
+            label="Entries"
+            multiline
+            placeholder={"Projects | 4\nNotes | 12"}
+          />
+        </>
+      )}
+      {(template === "sudoku" || template === "sudoku-solution") && (
+        <SudokuControls {...props} variant={template} onEdit={onSudokuEdit} />
+      )}
+    </>
   )
 }
 
@@ -793,14 +1067,12 @@ function PageTab(props: PagePropertiesProps) {
   }
   return (
     <TabsContent value="page" className="mt-0">
-      <ArtworkEditor {...props} key={`${editingDefaults}:${props.currentPage}`} />
-      <section className="grid gap-3 border-b p-4.5">
-        <SectionTitle>Page content</SectionTitle>
+      <Section title="Template" help={editingDefaults ? undefined : templateHelp}>
         {editingDefaults ? (
-          <p className="rounded-md border bg-muted p-3 text-sm leading-5">
+          <Note>
             Templates belong to pages, not notebook defaults. Select one or more pages in Pages to
             choose templates and edit their text or puzzles.
-          </p>
+          </Note>
         ) : (
           <>
             <Field label="Template" htmlFor="page-template">
@@ -819,80 +1091,24 @@ function PageTab(props: PagePropertiesProps) {
                 }
               />
             </Field>
-            {template === undefined && (
-              <p className="text-sm leading-5 text-muted-foreground">
-                Templates are mixed. Choose a template before editing content. Pages already using
-                that template keep their existing content.
-              </p>
-            )}
-            {template === "handwriting-index" && (
-              <p className="text-sm leading-5 text-muted-foreground">
-                Ruled rows for handwritten entries and page numbers. Nothing to type before
-                printing.
-              </p>
-            )}
-            {template === "title" && (
-              <>
-                <ContentTextField
-                  {...props}
-                  template="title"
-                  field="title"
-                  label="Title"
-                  maxLength={40}
-                  placeholder="My Notebook"
-                />
-                <ContentTextField
-                  {...props}
-                  template="title"
-                  field="subtitle"
-                  label="Subtitle"
-                  maxLength={60}
-                  placeholder="Name or date"
-                />
-              </>
-            )}
-            {template === "index" && (
-              <>
-                <ContentTextField
-                  {...props}
-                  template="index"
-                  field="title"
-                  label="Heading"
-                  maxLength={40}
-                />
-                <ContentTextField
-                  {...props}
-                  template="index"
-                  field="entries"
-                  label="Entries"
-                  multiline
-                  placeholder={"Projects | 4\nNotes | 12"}
-                />
-              </>
-            )}
-            {(template === "sudoku" || template === "sudoku-solution") && (
-              <SudokuControls
-                {...props}
-                variant={template}
-                onEdit={(edit) =>
-                  applyContentChange(() =>
-                    editSudokuSelection(settings.customPages, selectedPages, edit),
-                  )
-                }
-              />
-            )}
+            <TemplateFields
+              {...props}
+              template={template}
+              onSudokuEdit={(edit) =>
+                applyContentChange(() =>
+                  editSudokuSelection(settings.customPages, selectedPages, edit),
+                )
+              }
+            />
             {error && (
-              <p role="alert" className="text-sm text-destructive">
+              <p role="alert" className="text-xs leading-4 text-destructive">
                 {error}
               </p>
             )}
-            <p className="text-xs leading-4 text-muted-foreground">
-              Title, index, and Sudoku templates replace the pattern and border. Title templates
-              hide page numbers by default; appearance overrides are retained.
-            </p>
           </>
         )}
-      </section>
+      </Section>
+      <ArtworkEditor {...props} key={`${editingDefaults}:${props.currentPage}`} />
     </TabsContent>
   )
 }
@@ -913,11 +1129,46 @@ function selectionRanges(pages: number[]) {
     }
   }
   appendRange()
-  return ranges.join(", ")
+  if (ranges.length === 1) return ranges[0]
+  return `${ranges.slice(0, -1).join(", ")} and ${ranges[ranges.length - 1]}`
+}
+
+function plural(count: number, noun: string) {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`
+}
+
+/** What a single page shows: its template (with the board count) or its pattern. */
+function pageContentLabel(settings: Settings, page: number) {
+  const content = settings.customPages[page]
+  if (content?.type === "sudoku" || content?.type === "sudoku-solution") {
+    return `${templateLabels[content.type]}, ${plural(content.boards.length, "board")}`
+  }
+  if (content) return templateLabels[content.type]
+  return patternLabels[resolvePageAppearance(settings, page).pattern]
+}
+
+/** One short line under the inspector title that says what the target is. */
+function selectionSummary(
+  settings: Settings,
+  selectedPages: number[],
+  editingDefaults: boolean,
+  hasOverrides: boolean,
+) {
+  if (editingDefaults) return "Every page uses these values unless you change that page."
+  if (selectedPages.length > 1) {
+    const pages = selectionRanges(selectedPages)
+    return `Pages ${pages}. A change sets only that value on each page.`
+  }
+  const page = selectedPages[0]
+  let target = pageContentLabel(settings, page)
+  const images = settings.artwork.pages[page]?.length ?? 0
+  if (images > 0) target += ` with ${plural(images, "image")}`
+  return `${target}. ${hasOverrides ? "Other" : "All"} values come from the notebook defaults.`
 }
 
 export function PageProperties(props: PagePropertiesProps): ReactNode {
   const [activeTab, setActiveTab] = useState<"style" | "layout" | "page">("style")
+  const resetHintId = useId()
   const { settings, selectedPages, editingDefaults, pageSize, onSettingsChange } = props
   const appearances = editingDefaults
     ? [{ ...settings, numberVisible: settings.numberVisibility !== "none", pageNumberText: "" }]
@@ -927,66 +1178,77 @@ export function PageProperties(props: PagePropertiesProps): ReactNode {
   const hasOverrides = selectedPages.some(
     (page) => Object.keys(settings.pageAppearanceOverrides[page] ?? {}).length > 0,
   )
+  const title = editingDefaults
+    ? "Notebook defaults"
+    : selectedPages.length === 1
+      ? `Page ${selectedPages[0]}`
+      : plural(selectedPages.length, "page")
+  const summary = selectionSummary(settings, selectedPages, editingDefaults, hasOverrides)
   return (
-    <aside className="page-inspector min-h-0 min-w-0 bg-background" aria-label="Page properties">
-      <div className="inspector-selection-header sticky top-0 z-10 grid gap-1 border-b bg-background px-4.5 py-3">
-        <h2 className="font-serif text-heading">
-          {editingDefaults
-            ? "Notebook defaults"
-            : `${selectedPages.length} ${selectedPages.length === 1 ? "page" : "pages"} selected`}
-        </h2>
-        <p
-          className="truncate text-sm text-muted-foreground"
-          title={editingDefaults ? undefined : `Logical pages ${selectionRanges(selectedPages)}`}
-        >
-          {editingDefaults
-            ? "Existing page overrides are kept."
-            : `Logical pages ${selectionRanges(selectedPages)}`}
-        </p>
-        <p className="selection-edit-hint text-xs text-muted-foreground">
-          {editingDefaults
-            ? "Edits change inherited appearance or shared artwork."
-            : "Appearance and templates apply to the selection. Artwork targets the current page."}
-        </p>
-      </div>
+    <aside className="page-inspector" aria-label="Page properties">
       <AppearanceContext.Provider
         value={{ settings, selectedPages, editingDefaults, appearances, onSettingsChange }}
       >
         <Tabs
           value={activeTab}
           onValueChange={(value) => setActiveTab(value as typeof activeTab)}
-          className="gap-0"
+          className="inspector-tabs"
         >
-          <TabBar className="px-4.5">
-            <TabBarTrigger value="style">STYLE</TabBarTrigger>
-            <TabBarTrigger value="layout">LAYOUT</TabBarTrigger>
-            <TabBarTrigger value="page">CONTENT</TabBarTrigger>
-          </TabBar>
-          <StyleTab templatesSuppressStyle={templatesSuppressStyle} />
-          <LayoutTab pageSize={pageSize} templatesSuppressStyle={templatesSuppressStyle} />
-          <PageTab {...props} />
+          <div className="inspector-header">
+            <div className="inspector-target">
+              <h2 className="inspector-title">{title}</h2>
+              <p className="inspector-summary" title={summary}>
+                {summary}
+              </p>
+            </div>
+            <TabBar>
+              <TabBarTrigger value="style">Style</TabBarTrigger>
+              <TabBarTrigger value="layout">Layout</TabBarTrigger>
+              <TabBarTrigger value="page">Content</TabBarTrigger>
+            </TabBar>
+          </div>
+          <div className="inspector-body">
+            <StyleTab templatesSuppressStyle={templatesSuppressStyle} />
+            <LayoutTab pageSize={pageSize} templatesSuppressStyle={templatesSuppressStyle} />
+            <PageTab {...props} />
+          </div>
         </Tabs>
       </AppearanceContext.Provider>
-      {!editingDefaults && hasOverrides && (
-        <div className="grid gap-2 p-4.5">
-          <Button
-            type="button"
-            variant="outline"
-            className="h-auto whitespace-normal py-2"
-            onClick={() =>
-              onSettingsChange(
-                "pageAppearanceOverrides",
-                resetSelectedAppearance(settings.pageAppearanceOverrides, selectedPages),
-              )
-            }
-          >
-            Reset selected pages’ appearance to defaults
-          </Button>
-          <p className="text-xs leading-4 text-muted-foreground">
-            Resets every appearance property, including numbering. Templates and content are kept.
-          </p>
-        </div>
-      )}
+      <div className="inspector-footer" data-idle={!editingDefaults && !hasOverrides}>
+        {editingDefaults ? (
+          <>
+            <Info aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            <p className="min-w-0 flex-1 truncate">Changes on single pages are kept</p>
+          </>
+        ) : (
+          <>
+            <ChangedMarker />
+            <p className="min-w-0 flex-1 truncate">
+              {selectedPages.length === 1 ? "Changed on this page" : "Changed on these pages"}
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={!hasOverrides}
+              aria-describedby={resetHintId}
+              title="Reset every appearance value of the selected pages to the notebook defaults"
+              onClick={() =>
+                onSettingsChange(
+                  "pageAppearanceOverrides",
+                  resetSelectedAppearance(settings.pageAppearanceOverrides, selectedPages),
+                )
+              }
+            >
+              Reset all
+            </Button>
+            <span id={resetHintId} className="sr-only">
+              Resets every appearance property of the selected pages, including numbering, to the
+              notebook defaults. Templates and content are kept.
+            </span>
+          </>
+        )}
+      </div>
     </aside>
   )
 }

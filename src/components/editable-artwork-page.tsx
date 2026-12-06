@@ -296,14 +296,27 @@ export function EditableArtworkPage({
             drag or clears selection. Shared artwork changes on every page.
           </desc>
           {selectedImage && (
-            <rect
-              {...bounds}
-              fill="none"
-              stroke="var(--primary)"
-              strokeWidth={1}
-              strokeDasharray="4 3"
-              vectorEffect="non-scaling-stroke"
-            />
+            <>
+              <rect
+                {...bounds}
+                fill="none"
+                stroke="var(--ink-soft)"
+                strokeWidth={1}
+                strokeDasharray="3 3"
+                vectorEffect="non-scaling-stroke"
+              />
+              <rect
+                x={selectedImage.x}
+                y={selectedImage.y}
+                width={selectedImage.width}
+                height={selectedImage.height}
+                transform={`rotate(${selectedImage.rotation} ${selectedImage.x + selectedImage.width / 2} ${selectedImage.y + selectedImage.height / 2})`}
+                fill="none"
+                stroke="var(--ink)"
+                strokeWidth={2}
+                vectorEffect="non-scaling-stroke"
+              />
+            </>
           )}
           {surface.images
             .filter((image) => !editingDefaults || image.global)
@@ -326,7 +339,6 @@ export function EditableArtworkPage({
                     pointerEvents: "all",
                     cursor: "move",
                     touchAction: "none",
-                    borderColor: selectedImage === image ? "var(--primary)" : undefined,
                   }}
                   onClick={() => onArtworkSelectionChange({ id: image.id, global: image.global })}
                   onPointerDown={(event) => beginGesture(event, image, "move")}
@@ -335,23 +347,36 @@ export function EditableArtworkPage({
               </foreignObject>
             ))}
           {selectedImage && (
-            <foreignObject
-              x={selectedImage.x + selectedImage.width - 2}
-              y={selectedImage.y + selectedImage.height - 2}
-              width={4}
-              height={4}
-              transform={`rotate(${selectedImage.rotation} ${selectedImage.x + selectedImage.width / 2} ${selectedImage.y + selectedImage.height / 2})`}
-            >
-              <button
-                type="button"
-                aria-label={`Resize ${selectedImage.asset.name}`}
-                aria-describedby={instructionsId}
-                className="block h-full w-full border-2 border-primary bg-background p-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
-                style={{ pointerEvents: "all", cursor: "nwse-resize", touchAction: "none" }}
-                onPointerDown={(event) => beginGesture(event, selectedImage, "resize")}
-                onKeyDown={(event) => keyboardEdit(event, selectedImage, true)}
+            <>
+              <foreignObject
+                x={selectedImage.x + selectedImage.width - 2}
+                y={selectedImage.y + selectedImage.height - 2}
+                width={4}
+                height={4}
+                transform={`rotate(${selectedImage.rotation} ${selectedImage.x + selectedImage.width / 2} ${selectedImage.y + selectedImage.height / 2})`}
+              >
+                <button
+                  type="button"
+                  aria-label={`Resize ${selectedImage.asset.name}`}
+                  aria-describedby={instructionsId}
+                  className="block h-full w-full border-0 bg-transparent p-0 focus-visible:outline-[0.5px] focus-visible:outline-ink"
+                  style={{ pointerEvents: "all", cursor: "nwse-resize", touchAction: "none" }}
+                  onPointerDown={(event) => beginGesture(event, selectedImage, "resize")}
+                  onKeyDown={(event) => keyboardEdit(event, selectedImage, true)}
+                />
+              </foreignObject>
+              <rect
+                x={selectedImage.x + selectedImage.width - 1.3}
+                y={selectedImage.y + selectedImage.height - 1.3}
+                width={2.6}
+                height={2.6}
+                transform={`rotate(${selectedImage.rotation} ${selectedImage.x + selectedImage.width / 2} ${selectedImage.y + selectedImage.height / 2})`}
+                fill="var(--mark)"
+                stroke="var(--ink)"
+                strokeWidth={1.5}
+                vectorEffect="non-scaling-stroke"
               />
-            </foreignObject>
+            </>
           )}
         </svg>
       )}

@@ -1,0 +1,183 @@
+/* App shell: top bar, workspace grid, mobile navigation and sheet. */
+
+.editor-app {
+  display: flex;
+  height: 100svh;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+/*
+ * Workspace grid. Below 64rem: canvas, sheet handle, sheet (one column).
+ * From 64rem: rail 248 px, canvas, inspector 320 px.
+ * The grid background is the mat so the rounded sheet corners show the mat.
+ */
+.workspace-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) 20px minmax(0, var(--sheet-height));
+  grid-template-areas:
+    "canvas"
+    "handle"
+    "sheet";
+  background: var(--mat);
+}
+.preview-panel {
+  position: relative;
+  grid-area: canvas;
+  /* The canvas runs under the sheet handle, so the mat shows at its rounded corners. */
+  grid-row: 1 / 3;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--mat);
+}
+.workspace-sheet {
+  grid-area: sheet;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+}
+.navigator-panel {
+  overflow: hidden;
+}
+
+/* Drag handle on top of the bottom sheet. 20 px drawn, 44 px hit area. */
+.mobile-sheet-handle {
+  position: relative;
+  z-index: 1;
+  grid-area: handle;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px 14px 0 0;
+  background: var(--surface);
+  box-shadow: 0 -6px 20px #00000033;
+  cursor: ns-resize;
+  touch-action: none;
+}
+.mobile-sheet-handle::before {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 120px;
+  height: 44px;
+  transform: translateX(-50%);
+}
+.mobile-sheet-handle::after {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+.mobile-sheet-handle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+/* Bottom navigation, 60 px: indicator bar, icon, label. */
+.mobile-workspace-nav {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.mobile-workspace-nav button {
+  display: flex;
+  height: 60px;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.mobile-workspace-nav button::before {
+  content: "";
+  width: 40px;
+  height: 3px;
+  margin-bottom: 5px;
+  border-radius: 2px;
+}
+.mobile-workspace-nav button svg {
+  width: 20px;
+  height: 20px;
+}
+.mobile-workspace-nav button[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.mobile-workspace-nav button[aria-pressed="true"]::before {
+  background: var(--mark);
+}
+.mobile-workspace-nav button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.workspace-notice {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--mark-soft);
+  padding: 6px 16px;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 16px;
+}
+.workspace-notice button {
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+@media (min-width: 64rem) {
+  .workspace-grid {
+    grid-template-columns: 248px minmax(0, 1fr) 320px;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "rail canvas inspector";
+  }
+  .preview-panel {
+    grid-area: canvas;
+  }
+  .workspace-grid > .navigator-panel {
+    grid-area: rail;
+    border-right: 1px solid var(--line);
+  }
+  .workspace-grid > .inspector-panel {
+    grid-area: inspector;
+    border-left: 1px solid var(--line);
+  }
+  .mobile-workspace-nav,
+  .mobile-sheet-handle,
+  .setup-panel {
+    display: none;
+  }
+  .workspace-notice button {
+    min-height: 32px;
+  }
+}
+
+@media (max-width: 63.999rem) {
+  .editor-app[data-mobile-panel="edit"] .navigator-panel,
+  .editor-app[data-mobile-panel="setup"] .navigator-panel,
+  .editor-app[data-mobile-panel="pages"] .inspector-panel,
+  .editor-app[data-mobile-panel="setup"] .inspector-panel {
+    display: none;
+  }
+}

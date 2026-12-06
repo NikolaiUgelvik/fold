@@ -1,0 +1,71 @@
+/* Page inspector: property sections, rows and footer. */
+
+/* Fills the inspector cell. The body scrolls; the header and footer stay in view. */
+.page-inspector {
+  @apply flex h-full min-h-0 min-w-0 flex-col bg-background;
+}
+.inspector-tabs {
+  @apply flex min-h-0 flex-1 flex-col gap-0;
+}
+.inspector-header {
+  @apply grid shrink-0 gap-2.5 px-4 pt-3.5 pb-3;
+}
+.inspector-target {
+  @apply grid min-w-0 gap-0.5;
+}
+.inspector-title {
+  @apply text-[15px] leading-5 font-semibold text-foreground;
+}
+.inspector-summary {
+  @apply text-xs leading-4 text-muted-foreground;
+}
+.inspector-body {
+  @apply min-h-0 flex-1 overflow-y-auto overscroll-contain;
+}
+
+/* Section: 12/600 title, top border, 8 px between rows. */
+.inspector-section {
+  @apply grid min-w-0 gap-2 border-t border-border px-4 pt-3 pb-3.5;
+}
+.inspector-section-header {
+  @apply flex min-h-5 min-w-0 items-center gap-1.5;
+}
+.inspector-section-title {
+  @apply text-xs leading-4 font-semibold text-foreground;
+}
+
+/* Row for controls that a label element cannot name. Matches the Field "row" layout. */
+.inspector-row {
+  @apply flex min-h-11 min-w-0 items-center gap-2 lg:min-h-8;
+}
+.inspector-row-label {
+  @apply flex w-26 min-w-0 shrink-0 items-center gap-1.5 lg:w-(--field-label-width);
+}
+
+/* Footer: changed-marker legend and Reset all. */
+.inspector-footer {
+  @apply flex min-h-11 shrink-0 items-center gap-1.5 border-t border-border bg-background px-4 text-xs leading-4 text-muted-foreground lg:min-h-8;
+}
+/* Below 64rem the sheet is short: hide the footer while there is nothing to reset. */
+.inspector-footer[data-idle="true"] {
+  @apply max-lg:hidden;
+}
+.inspector-footer [data-slot="button"] {
+  @apply -mr-2 text-foreground;
+}
+
+/* Below 64rem the target and its summary share one line (frame m14). */
+@media (max-width: 63.999rem) {
+  .inspector-header {
+    @apply pt-1;
+  }
+  .inspector-target {
+    @apply flex items-baseline gap-2;
+  }
+  .inspector-title {
+    @apply shrink-0 text-base;
+  }
+  .inspector-summary {
+    @apply min-w-0 truncate;
+  }
+}

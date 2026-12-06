@@ -1,9 +1,9 @@
+import { ImagePlus, Plus } from "lucide-react"
 import { useId, useLayoutEffect, useRef, useState } from "react"
 
 import { artworkBoundsFor, updatePlacements } from "@/components/artwork-editing"
 import type { ArtworkEditorProps } from "@/components/artwork-editor"
-import { Field } from "@/components/form-controls"
-import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
 import {
   type Artwork,
   type ArtworkAsset,
@@ -12,6 +12,7 @@ import {
   fitArtwork,
 } from "@/lib/artwork"
 import { importArtwork } from "@/lib/artwork-assets"
+import { cn } from "@/lib/utils"
 
 function importError(file: File, reason: unknown) {
   const message = reason instanceof Error ? reason.message : "Could not load this image."
@@ -54,7 +55,11 @@ function collectImportedArtwork(
   return { assets, added, errors }
 }
 
-export function ArtworkImport(
+const ACCEPTED_TYPES = ".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp"
+const IMPORT_HINT = "SVG, PNG, JPEG or WebP. Select multiple files to add multiple images."
+
+/** Import state for the artwork sections. Render exactly one of ArtworkDropZone or ArtworkImportButton. */
+export function useArtworkImport(
   props: Pick<
     ArtworkEditorProps,
     "settings" | "currentPage" | "editingDefaults" | "onSettingsChange" | "onArtworkSelectionChange"
@@ -62,6 +67,7 @@ export function ArtworkImport(
 ) {
   const { currentPage, editingDefaults, hasRoom } = props
   const fileId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState("")
   const latest = useRef(props)
@@ -117,35 +123,120 @@ export function ArtworkImport(
     }
   }
 
+  return {
+    fileId,
+    inputRef,
+    label: editingDefaults ? "Import shared artwork" : `Import artwork for page ${currentPage}`,
+    hintId: `${fileId}-hint`,
+    disabled: uploading || !hasRoom,
+    uploading,
+    error,
+    upload,
+  }
+}
+
+function ArtworkFileInput({
+  importer,
+  className,
+  hidden = false,
+}: {
+  importer: ReturnType<typeof useArtworkImport>
+  className?: string
+  hidden?: boolean
+}) {
+  return (
+    <input
+      ref={importer.inputRef}
+      id={importer.fileId}
+      type="file"
+      accept={ACCEPTED_TYPES}
+      multiple
+      disabled={importer.disabled}
+      aria-label={importer.label}
+      aria-describedby={importer.hintId}
+      tabIndex={hidden ? -1 : undefined}
+      aria-hidden={hidden || undefined}
+      className={className}
+      onChange={(event) => {
+        const files = Array.from(event.target.files ?? [])
+        event.target.value = ""
+        void importer.upload(files)
+      }}
+    />
+  )
+}
+
+/** Dashed drop zone for an empty artwork list. The file input covers it, so click, keyboard and drop all work. */
+export function ArtworkDropZone({ importer }: { importer: ReturnType<typeof useArtworkImport> }) {
+  return (
+    <div
+      data-slot="artwork-drop-zone"
+      data-disabled={importer.disabled || undefined}
+      className="artwork-drop-zone relative flex min-h-14 items-center justify-center gap-2 rounded-md border border-dashed border-border-strong bg-card px-3 py-2 text-foreground focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring/40 hover:bg-muted data-[disabled]:opacity-50"
+    >
+      <ImagePlus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <span aria-hidden="true" className="grid text-xs leading-4">
+        <span className="font-medium">Import artwork</span>
+        <span className="text-muted-foreground">SVG, PNG, JPEG or WebP</span>
+      </span>
+      <ArtworkFileInput
+        importer={importer}
+        className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+      />
+      <span id={importer.hintId} className="sr-only">
+        {IMPORT_HINT}
+      </span>
+    </div>
+  )
+}
+
+/** Compact Import button for a section header. It opens the hidden file input. */
+export function ArtworkImportButton({
+  importer,
+}: {
+  importer: ReturnType<typeof useArtworkImport>
+}) {
   return (
     <>
-      <Field
-        label={editingDefaults ? "Import shared artwork" : `Import artwork for page ${currentPage}`}
-        htmlFor={fileId}
-        hint="SVG, PNG, JPEG or WebP. Select multiple files to add multiple images."
+      <Button
+        type="button"
+        variant="sunk"
+        size="xs"
+        disabled={importer.disabled}
+        aria-label={importer.label}
+        aria-describedby={importer.hintId}
+        title={importer.label}
+        onClick={() => importer.inputRef.current?.click()}
       >
-        <Input
-          id={fileId}
-          type="file"
-          accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp"
-          multiple
-          disabled={uploading || !hasRoom}
-          className="h-auto min-h-11 text-xs"
-          onChange={(event) => {
-            const files = Array.from(event.target.files ?? [])
-            event.target.value = ""
-            void upload(files)
-          }}
-        />
-      </Field>
-      {uploading && (
-        <p role="status" className="text-xs">
+        <Plus aria-hidden="true" />
+        Import
+      </Button>
+      <ArtworkFileInput importer={importer} hidden className="sr-only" />
+      <span id={importer.hintId} className="sr-only">
+        {IMPORT_HINT}
+      </span>
+    </>
+  )
+}
+
+/** Upload progress and errors, shown in the section body. */
+export function ArtworkImportStatus({
+  importer,
+  className,
+}: {
+  importer: ReturnType<typeof useArtworkImport>
+  className?: string
+}) {
+  return (
+    <>
+      {importer.uploading && (
+        <p role="status" className={cn("text-xs text-muted-foreground", className)}>
           Importing artwork…
         </p>
       )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
+      {importer.error && (
+        <p role="alert" className={cn("text-xs text-destructive", className)}>
+          {importer.error}
         </p>
       )}
     </>

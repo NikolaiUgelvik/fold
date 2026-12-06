@@ -1,5 +1,14 @@
-import { Minus, Plus, RotateCcw, RotateCw } from "lucide-react"
-import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from "react"
+import { Maximize, Minus, Plus, RotateCcw, RotateCw } from "lucide-react"
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import * as THREE from "three"
 import WebGL from "three/addons/capabilities/WebGL.js"
 import { OrbitControls } from "three/addons/controls/OrbitControls.js"
@@ -10,7 +19,7 @@ import {
   getSurfaceFontRequests,
   TextRunAtlas,
 } from "@/components/physical-page-art"
-import { Button } from "@/components/ui/button"
+import { PillButton, PillDivider } from "@/components/preview-pill"
 import { loadArtworkImage } from "@/lib/artwork-assets"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { createPageSurface, type PageSurface } from "@/lib/page-surface"
@@ -761,98 +770,88 @@ function PreviewControls({
   onOpeningChange: (opening: number) => void
   onAnimateTurnsChange: (animated: boolean) => void
 }) {
+  const materialSelectId = useId()
   return (
-    <div className="absolute right-4 bottom-4 z-10 flex flex-wrap items-end justify-end gap-3 rounded-md border border-white/20 bg-primary/80 p-3 text-primary-foreground shadow-lg backdrop-blur-sm">
-      <fieldset className="flex gap-1" aria-label="Camera controls">
-        <Button
-          variant="outline"
-          size="icon-sm"
-          className="border-white/20 bg-primary"
+    <>
+      <fieldset className="preview-pill-group preview-camera-controls" aria-label="Camera controls">
+        <PillButton
           aria-label="Rotate camera left"
           onClick={() => rendererStateRef.current?.rotateCamera(CAMERA_ROTATION_STEP)}
         >
           <RotateCcw />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          className="border-white/20 bg-primary"
+        </PillButton>
+        <PillButton
           aria-label="Rotate camera right"
           onClick={() => rendererStateRef.current?.rotateCamera(-CAMERA_ROTATION_STEP)}
         >
           <RotateCw />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          className="border-white/20 bg-primary"
+        </PillButton>
+        <PillButton
           aria-label="Zoom out"
           onClick={() => rendererStateRef.current?.zoomCamera(false)}
         >
           <Minus />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          className="border-white/20 bg-primary"
-          aria-label="Zoom in"
-          onClick={() => rendererStateRef.current?.zoomCamera(true)}
-        >
+        </PillButton>
+        <PillButton aria-label="Zoom in" onClick={() => rendererStateRef.current?.zoomCamera(true)}>
           <Plus />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          className="border-white/20 bg-primary"
+        </PillButton>
+        <PillButton
           aria-label="Reset camera"
           onClick={() => rendererStateRef.current?.resetCamera()}
         >
-          <RotateCcw />
-        </Button>
+          <Maximize />
+        </PillButton>
       </fieldset>
-      <fieldset className="flex items-end gap-3" aria-label="Physical preview controls">
-        <div className="grid gap-1 text-caption font-semibold">
-          <span>Material</span>
+      <PillDivider />
+      <fieldset
+        className="preview-pill-group preview-physical-controls"
+        aria-label="Physical preview controls"
+      >
+        <div className="flex h-11 items-center gap-1.5 rounded-md bg-white/12 pl-2.5 text-sm text-mat-ink lg:h-8 lg:text-xs">
+          <label htmlFor={materialSelectId}>Material</label>
           <SelectControl
             value={materialPreset}
             onChange={(preset) => onMaterialPresetChange(preset as MaterialPresetId)}
             options={materialPresetOptions}
+            id={materialSelectId}
             ariaLabel="Material Preset"
-            className="h-8 w-32 border-white/20 bg-primary text-xs"
+            className="preview-pill-select w-auto border-0 bg-transparent pl-0 font-semibold text-primary-foreground lg:h-8 [&_option]:bg-card [&_option]:font-normal [&_option]:text-foreground"
           />
         </div>
-        <label className="grid gap-1 text-caption font-semibold">
-          Opening {Math.round(opening)}%
+        <PillDivider />
+        <label className="flex h-11 items-center gap-2.5 px-2 text-sm text-mat-ink lg:h-8 lg:text-xs">
+          Opening
           <input
             type="range"
             min="0"
             max="100"
             value={opening}
-            className="h-8 w-28 accent-ring"
+            className="h-11 w-24 cursor-pointer accent-mark lg:h-8 lg:w-21"
             aria-label="Opening"
             onChange={(event) => onOpeningChange(event.currentTarget.valueAsNumber)}
           />
+          <span className="w-9 text-right font-semibold tabular-nums text-primary-foreground">
+            {Math.round(opening)}%
+          </span>
         </label>
-        <label className="flex items-center gap-1 text-caption font-semibold">
+        <PillDivider />
+        <label className="flex h-11 cursor-pointer items-center gap-2 px-2 text-sm font-medium text-primary-foreground lg:h-8 lg:text-xs">
           <input
             type="checkbox"
             checked={animateTurns}
-            className="accent-ring"
+            className="size-4 cursor-pointer accent-mark"
             onChange={(event) => onAnimateTurnsChange(event.currentTarget.checked)}
           />
           Animate turns
         </label>
       </fieldset>
-    </div>
+    </>
   )
 }
 
 function PreviewStatusMessage({ status }: { status: "unsupported" | "context-lost" }) {
   return (
-    <p
-      className="relative z-10 m-auto max-w-56 text-center text-caption text-primary-foreground/75"
-      role="status"
-    >
+    <p className="relative z-10 m-auto max-w-56 text-center text-xs text-mat-ink" role="status">
       {status === "unsupported"
         ? "Physical Design Preview requires WebGL 2. Use the 2D preview instead."
         : "Physical Design Preview lost its graphics context. Switch to 2D preview and try again."}
@@ -886,7 +885,7 @@ function usePhysicalPreviewRenderer(
     viewport.append(renderer.domElement)
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color("#25231f")
+    scene.background = new THREE.Color("#263e39")
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100)
     camera.position.set(0, 0.15, 6.4)
     camera.lookAt(0, 0, 0)
@@ -1109,6 +1108,56 @@ function refitRangeFor(
   ] as const
 }
 
+/** Shown at the top, so the toolbar pill does not cover it. */
+function ArtworkLoadAlert({ failed }: { failed: boolean }) {
+  if (!failed) return null
+  return (
+    <p
+      role="alert"
+      className="absolute top-16 right-3 left-3 z-10 rounded-md bg-card p-3 text-xs text-destructive shadow-float lg:top-3"
+    >
+      Some artwork could not be loaded in the Physical Design Preview.
+    </p>
+  )
+}
+
+const constructionLabels = { "page-block": "Page Block", "leaf-stack": "Leaf Stack" } as const
+
+/** The page a plain key press on the canvas moves to, if any. */
+function canvasKeyPage(
+  event: KeyboardEvent<HTMLElement>,
+  model: Parameters<typeof pageFromKey>[1],
+  currentPage: number,
+  totalPages: number,
+) {
+  if (!(event.target instanceof HTMLCanvasElement)) return undefined
+  if (event.altKey || event.ctrlKey || event.metaKey) return undefined
+  return pageFromKey(event.key, model, currentPage, totalPages)
+}
+
+/** The Ink pill: pager, then the preview controls once WebGL is ready, then extra controls. */
+function PhysicalToolbar({
+  pager,
+  controls,
+  extraControls,
+}: {
+  pager?: ReactNode
+  controls: ReactNode
+  extraControls?: ReactNode
+}) {
+  return (
+    <div className="preview-dock">
+      <div className="preview-pill">
+        {pager}
+        {pager && controls && <PillDivider />}
+        {controls}
+        {extraControls && (pager || controls) && <PillDivider />}
+        {extraControls}
+      </div>
+    </div>
+  )
+}
+
 export function PhysicalDesignPreview({
   settings,
   document,
@@ -1118,6 +1167,8 @@ export function PhysicalDesignPreview({
   onCurrentPageChange,
   onMaterialPresetChange,
   onOpeningChange,
+  pager,
+  extraControls,
 }: {
   settings: Settings
   document: NotebookDocument
@@ -1127,6 +1178,10 @@ export function PhysicalDesignPreview({
   onCurrentPageChange: (page: number) => void
   onMaterialPresetChange: (preset: MaterialPresetId) => void
   onOpeningChange: (opening: number) => void
+  /** Page navigation from the preview, shown first in the toolbar pill. */
+  pager?: ReactNode
+  /** Extra preview controls (punch-guide switch), shown last in the toolbar pill. */
+  extraControls?: ReactNode
 }) {
   const rendererStateRef = useRef<RendererState>(null)
   const pendingTurnRef = useRef<PageTurn | undefined>(undefined)
@@ -1158,9 +1213,7 @@ export function PhysicalDesignPreview({
   turnOpeningDegreesRef.current = turnOpeningDegrees
 
   function handlePreviewKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (!(event.target instanceof HTMLCanvasElement)) return
-    if (event.altKey || event.ctrlKey || event.metaKey) return
-    const page = pageFromKey(event.key, model, currentPage, document.totalPages)
+    const page = canvasKeyPage(event, model, currentPage, document.totalPages)
     if (page === undefined) return
     event.preventDefault()
     onCurrentPageChange(page)
@@ -1219,31 +1272,29 @@ export function PhysicalDesignPreview({
   return (
     <section
       ref={viewportRef}
-      aria-label={`Physical Design Preview, logical page ${currentPage}, ${model.construction === "page-block" ? "Page Block" : "Leaf Stack"}`}
-      className="relative flex min-h-0 flex-1 overflow-hidden bg-primary"
+      aria-label={`Physical Design Preview, logical page ${currentPage}, ${constructionLabels[model.construction]}`}
+      className="preview-stage relative flex min-h-0 flex-1 overflow-hidden bg-mat-deep"
       onKeyDown={handlePreviewKeyDown}
     >
-      {status === "ready" ? (
-        <PreviewControls
-          rendererStateRef={rendererStateRef}
-          materialPreset={materialPreset}
-          opening={opening}
-          animateTurns={animateTurns}
-          onMaterialPresetChange={onMaterialPresetChange}
-          onOpeningChange={onOpeningChange}
-          onAnimateTurnsChange={setAnimateTurns}
-        />
-      ) : (
-        <PreviewStatusMessage status={status} />
-      )}
-      {loadedArtwork?.failedImages && (
-        <p
-          role="alert"
-          className="absolute right-4 bottom-4 left-4 rounded bg-white p-3 text-sm text-red-700"
-        >
-          Some artwork could not be loaded in the Physical Design Preview.
-        </p>
-      )}
+      {status !== "ready" && <PreviewStatusMessage status={status} />}
+      <PhysicalToolbar
+        pager={pager}
+        extraControls={extraControls}
+        controls={
+          status === "ready" && (
+            <PreviewControls
+              rendererStateRef={rendererStateRef}
+              materialPreset={materialPreset}
+              opening={opening}
+              animateTurns={animateTurns}
+              onMaterialPresetChange={onMaterialPresetChange}
+              onOpeningChange={onOpeningChange}
+              onAnimateTurnsChange={setAnimateTurns}
+            />
+          )
+        }
+      />
+      <ArtworkLoadAlert failed={Boolean(loadedArtwork?.failedImages)} />
       <p className="sr-only" aria-live="polite">
         Physical preview page {currentPage} of {document.totalPages}
       </p>

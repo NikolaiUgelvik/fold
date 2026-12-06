@@ -1,0 +1,159 @@
+/* Preview canvas: mat, rulers, floating toolbars, page shadows. */
+
+/* Canvas: the mat with a 10 mm grid that starts at the page origin and follows the zoom. */
+.preview-canvas {
+  --grid-step: 38px;
+  --grid-x: 0px;
+  --grid-y: 0px;
+  position: relative;
+  background-color: var(--mat);
+  background-image:
+    linear-gradient(to right, var(--mat-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--mat-line) 1px, transparent 1px);
+  background-size: var(--grid-step) var(--grid-step);
+  background-position: var(--grid-x) var(--grid-y);
+  /* Room for the view switch and pager on top, the zoom pill and the sheet handle below. */
+  padding: 64px 16px 40px;
+}
+
+.preview-caption {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: none;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 10px;
+  color: var(--mat-ink);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Rulers: desktop only, drawn over the canvas edge. */
+.preview-rulers {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  display: none;
+  pointer-events: none;
+}
+
+.preview-pill-divider {
+  display: none;
+  width: 1px;
+  height: 20px;
+  flex-shrink: 0;
+  margin: 0 4px;
+  background: #ffffff2e;
+}
+
+/* White chevron for a select on the Ink pill. */
+.preview-pill-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+.preview-pill-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+/*
+ * Below 64rem the toolbar splits into floating pills: the pager top right,
+ * the zoom pill bottom right, the physical controls along the bottom.
+ * The bottom 20 px of the canvas sits under the sheet handle.
+ */
+@media (max-width: 63.999rem) {
+  .preview-dock,
+  .preview-pill {
+    display: contents;
+  }
+  .preview-pill-group {
+    position: absolute;
+    z-index: 10;
+    border-radius: 10px;
+    background: var(--ink);
+    box-shadow: var(--shadow-float);
+  }
+  .preview-pager {
+    top: 10px;
+    right: 12px;
+  }
+  .preview-zoom-controls {
+    right: 12px;
+    bottom: 32px;
+  }
+  .preview-guide-toggle {
+    top: 62px;
+    left: 12px;
+  }
+  .preview-camera-controls {
+    top: 62px;
+    left: 12px;
+  }
+  .preview-physical-controls {
+    right: 12px;
+    bottom: 32px;
+    left: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 0 4px;
+  }
+  .preview-stage .preview-guide-toggle {
+    top: 114px;
+    right: 12px;
+    left: auto;
+  }
+}
+
+@media (min-width: 64rem) {
+  .preview-canvas {
+    /* Rulers 20 px top and left; caption and toolbar pill below the page. */
+    padding: 56px 32px 96px 52px;
+  }
+  .preview-caption {
+    display: flex;
+  }
+  .preview-rulers {
+    display: block;
+  }
+  .preview-pill-divider {
+    display: block;
+  }
+  .preview-physical-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  /* Toolbar pill: Ink, bottom centre, wraps when the canvas is narrow. */
+  .preview-dock {
+    position: absolute;
+    right: 0;
+    bottom: 20px;
+    left: 0;
+    z-index: 10;
+    display: flex;
+    justify-content: center;
+    padding: 0 12px;
+    pointer-events: none;
+  }
+  .preview-pill {
+    display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border-radius: 10px;
+    padding: 4px;
+    background: var(--ink);
+    box-shadow: var(--shadow-float);
+    pointer-events: auto;
+  }
+}

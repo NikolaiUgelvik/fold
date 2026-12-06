@@ -1,12 +1,13 @@
-import { ArrowLeft, ArrowRight, Maximize, Minus, Plus } from "lucide-react"
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from "react"
+import { ChevronLeft, ChevronRight, Maximize, Minus, Plus } from "lucide-react"
+import { lazy, type RefObject, Suspense, useId, useLayoutEffect, useRef, useState } from "react"
 
 import {
   EditableArtworkPage,
   type EditableArtworkPageProps,
 } from "@/components/editable-artwork-page"
 import { PageSvg } from "@/components/notebook-page"
-import { Button } from "@/components/ui/button"
+import { PillButton, PillDivider, parsePageJump } from "@/components/preview-pill"
+import { SegmentedControl } from "@/components/ui/tabs"
 import { isFoldedBinding } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { createPunchGuideViewModel } from "@/lib/notebook-document"
@@ -27,6 +28,11 @@ export type PreviewProps = {
   onCurrentPageChange: (page: number) => void
   previewPunchGuide: boolean
   onPreviewPunchGuideChange: (shown: boolean) => void
+  /** View mode, owned by App so the top bar can switch it. */
+  view: PreviewMode
+  onViewChange: (view: PreviewMode) => void
+  /** WebGL 2 support, detected once in App. */
+  physicalPreviewSupported: boolean
 } & Pick<
   EditableArtworkPageProps,
   | "editingDefaults"
@@ -36,17 +42,17 @@ export type PreviewProps = {
   | "onSettingsChange"
 >
 
-type PreviewMode = "page" | "spread" | "physical"
+export type PreviewMode = "page" | "spread" | "physical"
 
 type PreviewToolbarProps = PreviewProps & {
-  physicalPreviewSupported: boolean
   zoom: number
   onZoomChange: (zoom: number) => void
   mode: PreviewMode
   onModeChange: (mode: PreviewMode) => void
 }
 
-function PreviewModeSwitch({
+/** Below 64rem only: the top bar holds the view switch from 64rem. */
+function MobilePreviewModeSwitch({
   mode,
   physicalPreviewSupported,
   onModeChange,
@@ -56,100 +62,100 @@ function PreviewModeSwitch({
   "mode" | "physicalPreviewSupported" | "onModeChange" | "onPreviewPunchGuideChange"
 >) {
   return (
-    <fieldset className="preview-mode-switch flex items-center gap-1" aria-label="Preview mode">
-      {(["page", "spread", "physical"] as const).map((value) => (
-        <Button
-          key={value}
-          variant="outline"
-          className="min-h-11 px-3 text-xs"
-          aria-pressed={mode === value}
-          disabled={value === "physical" && !physicalPreviewSupported}
-          title={
-            value === "physical" && !physicalPreviewSupported
-              ? "Physical Design Preview requires WebGL 2"
-              : undefined
-          }
-          onClick={() => {
-            onPreviewPunchGuideChange(false)
-            onModeChange(value)
-          }}
-        >
-          {value === "page" ? "Page" : value === "spread" ? "Spread" : "Physical"}
-        </Button>
-      ))}
+    <div className="preview-mode-switch absolute top-2.5 left-3 z-10 lg:hidden">
+      <SegmentedControl
+        ariaLabel="Preview mode"
+        tone="dark"
+        className="h-11 w-auto"
+        itemClassName="px-3 text-[13px]"
+        value={mode}
+        onChange={(value) => {
+          onPreviewPunchGuideChange(false)
+          onModeChange(value)
+        }}
+        options={[
+          { value: "page", label: "Page" },
+          { value: "spread", label: "Spread" },
+          {
+            value: "physical",
+            label: "Physical",
+            disabled: !physicalPreviewSupported,
+            title: physicalPreviewSupported
+              ? undefined
+              : "Physical Design Preview requires WebGL 2",
+          },
+        ]}
+      />
       {!physicalPreviewSupported && (
         <span className="sr-only">
           Physical Design Preview requires WebGL 2. Page and Spread previews are available.
         </span>
       )}
-    </fieldset>
+    </div>
   )
 }
 
 function ZoomControls({ zoom, onZoomChange }: Pick<PreviewToolbarProps, "zoom" | "onZoomChange">) {
   return (
-    <div className="preview-zoom-controls flex items-center gap-1">
-      <Button
-        variant="outline"
-        size="icon-sm"
-        className="size-11"
+    <div className="preview-pill-group preview-zoom-controls">
+      <PillButton
         aria-label="Zoom out"
         disabled={zoom <= 50}
         onClick={() => onZoomChange(Math.max(50, zoom - 25))}
       >
         <Minus />
-      </Button>
-      <span className="w-10 text-center text-caption text-muted-foreground" aria-live="polite">
+      </PillButton>
+      <span
+        className="hidden w-11 text-center text-xs tabular-nums text-primary-foreground lg:inline-block"
+        aria-live="polite"
+      >
         {zoom}%
       </span>
-      <Button
-        variant="outline"
-        size="icon-sm"
-        className="size-11"
+      <PillButton
         aria-label="Zoom in"
         disabled={zoom >= 300}
         onClick={() => onZoomChange(Math.min(300, zoom + 25))}
       >
         <Plus />
-      </Button>
-      <Button
-        variant="outline"
-        className="min-h-11 px-3 text-xs"
+      </PillButton>
+      <PillDivider />
+      <PillButton
+        className="lg:px-2.5"
         aria-label="Fit preview"
         title="Reset zoom and fit to canvas"
         onClick={() => onZoomChange(100)}
       >
-        <Maximize aria-hidden="true" /> Fit
-      </Button>
+        <Maximize aria-hidden="true" className="size-4.5 lg:size-3.5" />
+        <span className="hidden lg:inline">Fit</span>
+      </PillButton>
     </div>
   )
 }
 
-function PreviewTitle({
+/** Punch-guide switch, shown when the guide prints on a separate sheet. */
+function PunchGuideToggle({
   document,
-  currentPage,
   mode,
-  guideShown,
-}: Pick<PreviewToolbarProps, "document" | "currentPage" | "mode"> & {
-  guideShown: boolean
-}) {
-  const pageSize = guideShown ? document.pageLayout.paper : document.pageSize
-  const shownPages = readingPages(mode, currentPage, document.totalPages)
-  const pageLabel =
-    shownPages.length === 2 ? `Pages ${shownPages.join("–")}` : `Page ${currentPage}`
+  previewPunchGuide,
+  onPreviewPunchGuideChange,
+  onModeChange,
+}: Pick<
+  PreviewToolbarProps,
+  "document" | "mode" | "previewPunchGuide" | "onPreviewPunchGuideChange" | "onModeChange"
+>) {
+  const guide = createPunchGuideViewModel(document, previewPunchGuide)
   return (
-    <div className="preview-toolbar-title text-caption text-muted-foreground">
-      <p className="font-semibold text-foreground">
-        {guideShown
-          ? "Punch guide"
-          : mode === "physical"
-            ? "Physical Design Preview"
-            : `${pageLabel} of ${document.totalPages}`}
-      </p>
-      <p>
-        {guideShown ? "Separate sheet" : document.pageName} · {formatMillimeters(pageSize.width)} ×{" "}
-        {formatMillimeters(pageSize.height)} mm
-      </p>
+    <div className="preview-pill-group preview-guide-toggle">
+      <PillButton
+        className="px-3 lg:px-2.5"
+        aria-pressed={guide.shown}
+        onClick={() => {
+          if (mode === "physical") onModeChange("page")
+          onPreviewPunchGuideChange(!guide.shown)
+        }}
+      >
+        {guide.toggleLabel}
+      </PillButton>
     </div>
   )
 }
@@ -160,94 +166,281 @@ const navigationLabels = {
   physical: { previous: "Physical previous", next: "Physical next" },
 }
 
-function PreviewPageNavigation({
-  settings,
+/** Editable page number ("Go to page"), shown as the current page or spread. */
+function PageNumberField({
   document,
   currentPage,
+  label,
   onCurrentPageChange,
-  mode,
-}: Pick<
-  PreviewToolbarProps,
-  "settings" | "document" | "currentPage" | "onCurrentPageChange" | "mode"
->) {
+}: Pick<PreviewToolbarProps, "document" | "currentPage" | "onCurrentPageChange"> & {
+  label: string
+}) {
+  const id = useId()
+  const [draft, setDraft] = useState<string | null>(null)
+  const [error, setError] = useState("")
+  const shown = draft ?? label
+  return (
+    <form
+      className="relative flex items-center gap-1.5 px-1"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const { page, error } = parsePageJump(draft ?? "", document.totalPages)
+        if (page === null) {
+          setError(error)
+          return
+        }
+        setError("")
+        setDraft(null)
+        onCurrentPageChange(page)
+        event.currentTarget.querySelector("input")?.blur()
+      }}
+    >
+      <input
+        id={`${id}-page`}
+        className="h-11 min-w-8 rounded bg-transparent px-0.5 text-center text-base font-semibold tabular-nums text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-white lg:h-6 lg:bg-white/12 lg:px-1 lg:text-xs"
+        style={{ width: `${Math.max(2, shown.length) + 1.5}ch` }}
+        inputMode="numeric"
+        enterKeyHint="go"
+        autoComplete="off"
+        aria-label="Go to page"
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : `${id}-total`}
+        value={shown}
+        onFocus={(event) => {
+          setDraft(String(currentPage))
+          const input = event.currentTarget
+          requestAnimationFrame(() => input.select())
+        }}
+        onBlur={() => {
+          setDraft(null)
+          setError("")
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return
+          setDraft(null)
+          setError("")
+          event.currentTarget.blur()
+        }}
+        onChange={(event) => {
+          setDraft(event.target.value)
+          setError("")
+        }}
+      />
+      <span id={`${id}-total`} className="text-sm whitespace-nowrap text-mat-ink lg:text-xs">
+        <span className="lg:hidden">/ </span>
+        <span className="hidden lg:inline">of </span>
+        {document.totalPages}
+      </span>
+      {error && (
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="absolute top-full right-0 mt-3 rounded-md bg-card px-2 py-1 text-xs whitespace-nowrap text-destructive shadow-float lg:top-auto lg:right-auto lg:bottom-full lg:left-0 lg:mt-0 lg:mb-3"
+        >
+          {error}
+        </p>
+      )}
+    </form>
+  )
+}
+
+function PreviewPageNavigation(
+  props: Pick<
+    PreviewToolbarProps,
+    "settings" | "document" | "currentPage" | "onCurrentPageChange" | "mode"
+  >,
+) {
+  const { settings, document, currentPage, onCurrentPageChange, mode } = props
   const readerOrder =
     mode === "spread" || (mode === "physical" && isFoldedBinding(settings.binding))
   const previousPage = stepPage(currentPage, document.totalPages, -1, readerOrder)
   const nextPage = stepPage(currentPage, document.totalPages, 1, readerOrder)
   const labels = navigationLabels[readerOrder ? mode : "page"]
+  const shownPages =
+    mode === "physical" ? [currentPage] : readingPages(mode, currentPage, document.totalPages)
   return (
-    <div className="flex items-center gap-1">
-      <Button
-        variant="outline"
-        size="icon-sm"
-        className="size-11"
+    <div className="preview-pill-group preview-pager">
+      <PillButton
+        className="max-lg:min-w-10"
         aria-label={labels.previous}
         disabled={previousPage === currentPage}
         onClick={() => onCurrentPageChange(previousPage)}
       >
-        <ArrowLeft />
-      </Button>
-      <Button
-        variant="outline"
-        size="icon-sm"
-        className="size-11"
+        <ChevronLeft />
+      </PillButton>
+      <PageNumberField {...props} label={shownPages.join("–")} />
+      <PillButton
+        className="max-lg:min-w-10"
         aria-label={labels.next}
         disabled={nextPage === currentPage}
         onClick={() => onCurrentPageChange(nextPage)}
       >
-        <ArrowRight />
-      </Button>
+        <ChevronRight />
+      </PillButton>
     </div>
   )
 }
 
-function PreviewToolbar(props: PreviewToolbarProps) {
-  const { settings, mode, previewPunchGuide, onPreviewPunchGuideChange } = props
-  const guide = createPunchGuideViewModel(props.document, previewPunchGuide)
+/** Caption under the page: page size on the left, what is shown on the right. */
+function PreviewCaption({
+  document,
+  currentPage,
+  mode,
+  guideShown,
+}: Pick<PreviewToolbarProps, "document" | "currentPage" | "mode"> & { guideShown: boolean }) {
+  const shownPages = readingPages(mode, currentPage, document.totalPages)
+  const spread = !guideShown && shownPages.length === 2
+  const size = guideShown
+    ? document.pageLayout.paper
+    : { width: document.pageSize.width * shownPages.length, height: document.pageSize.height }
+  const name = guideShown
+    ? "Punch guide, separate sheet"
+    : spread
+      ? `${document.pageName} spread`
+      : document.pageName
+  const context = guideShown
+    ? "Punch guide"
+    : spread
+      ? `Pages ${shownPages.join("–")} of ${document.totalPages}`
+      : `Page ${currentPage} of ${document.totalPages}`
   return (
-    <div className="preview-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b bg-secondary px-3 py-2 text-secondary-foreground">
-      <PreviewModeSwitch {...props} />
-      <PreviewTitle {...props} guideShown={guide.shown} />
-      <div className="preview-toolbar-actions flex flex-wrap items-center gap-2">
-        {mode !== "physical" && (
-          <ZoomControls zoom={props.zoom} onZoomChange={props.onZoomChange} />
-        )}
-        {settings.punchHolePlacement === "separate" && (
-          <Button
-            variant="outline"
-            className="min-h-11 px-3 text-xs"
-            aria-pressed={guide.shown}
-            onClick={() => {
-              if (mode === "physical") props.onModeChange("page")
-              onPreviewPunchGuideChange(!guide.shown)
-            }}
-          >
-            {guide.toggleLabel}
-          </Button>
-        )}
-        {!guide.shown && <PreviewPageNavigation {...props} />}
-      </div>
-    </div>
+    <p className="preview-caption">
+      <span className="truncate">
+        {name}, {formatMillimeters(size.width)} × {formatMillimeters(size.height)} mm
+      </span>
+      <span className="shrink-0">{context}</span>
+    </p>
   )
 }
 
+/** Reads the canvas padding so Fit leaves room for the rulers, caption and toolbars. */
 function usePreviewViewport() {
   const viewportRef = useRef<HTMLElement>(null)
   const [availableSize, setAvailableSize] = useState({ width: 0, height: 0 })
   useLayoutEffect(() => {
     const element = viewportRef.current
     if (!element) return
-    const measure = () =>
+    const measure = () => {
+      const style = getComputedStyle(element)
+      const paddingX = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight)
+      const paddingY = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
       setAvailableSize({
-        width: Math.max(0, element.clientWidth - 32),
-        height: Math.max(0, element.clientHeight - 32),
+        width: Math.max(0, element.clientWidth - paddingX),
+        height: Math.max(0, element.clientHeight - paddingY),
       })
+    }
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     measure()
     return () => observer.disconnect()
   }, [])
   return { viewportRef, availableSize }
+}
+
+const RULER_SIZE = 20
+const GRID_MM = 10
+const LABEL_MM = 50
+
+/**
+ * Mat grid (10 mm, CSS background on the canvas) and the desktop rulers (one SVG).
+ * Both start at the page origin and follow the zoom scale.
+ */
+function CanvasGuides({
+  canvasRef,
+  pageRef,
+  pixelsPerMm,
+}: {
+  canvasRef: RefObject<HTMLElement | null>
+  pageRef: RefObject<HTMLElement | null>
+  pixelsPerMm: number
+}) {
+  const [frame, setFrame] = useState({ x: 0, y: 0, width: 0, height: 0 })
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current
+    const page = pageRef.current
+    if (!canvas || !page) return
+    let pending = 0
+    const update = () => {
+      pending = 0
+      const canvasBox = canvas.getBoundingClientRect()
+      const pageBox = page.getBoundingClientRect()
+      const x = pageBox.left - canvasBox.left
+      const y = pageBox.top - canvasBox.top
+      canvas.style.setProperty("--grid-x", `${x}px`)
+      canvas.style.setProperty("--grid-y", `${y}px`)
+      setFrame({ x, y, width: canvas.clientWidth, height: canvas.clientHeight })
+    }
+    const schedule = () => {
+      if (!pending) pending = requestAnimationFrame(update)
+    }
+    const observer = new ResizeObserver(schedule)
+    observer.observe(canvas)
+    observer.observe(page)
+    canvas.addEventListener("scroll", schedule, { passive: true })
+    update()
+    return () => {
+      cancelAnimationFrame(pending)
+      observer.disconnect()
+      canvas.removeEventListener("scroll", schedule)
+    }
+  }, [canvasRef, pageRef])
+
+  const step = pixelsPerMm * GRID_MM >= 4 ? GRID_MM : LABEL_MM
+  const stepPx = pixelsPerMm * step
+  useLayoutEffect(() => {
+    canvasRef.current?.style.setProperty("--grid-step", `${stepPx}px`)
+  }, [canvasRef, stepPx])
+
+  if (!stepPx || !frame.width) return null
+  const ticks = (origin: number, length: number) => {
+    const positions: number[] = []
+    for (let k = Math.ceil((RULER_SIZE - origin) / stepPx); origin + k * stepPx < length; k++) {
+      positions.push(Math.round(origin + k * stepPx) + 0.5)
+    }
+    return positions
+  }
+  const labels = (origin: number, length: number) => {
+    const values: { mm: number; at: number }[] = []
+    const labelPx = pixelsPerMm * LABEL_MM
+    for (let k = Math.max(0, Math.ceil((RULER_SIZE - origin) / labelPx)); ; k++) {
+      const at = origin + k * labelPx
+      if (at >= length) break
+      values.push({ mm: k * LABEL_MM, at })
+    }
+    return values
+  }
+  const path =
+    ticks(frame.x, frame.width)
+      .map((x) => `M${x} 14V${RULER_SIZE}`)
+      .join("") +
+    ticks(frame.y, frame.height)
+      .map((y) => `M14 ${y}H${RULER_SIZE}`)
+      .join("")
+  return (
+    <svg
+      aria-hidden="true"
+      className="preview-rulers"
+      width={frame.width}
+      height={frame.height}
+      viewBox={`0 0 ${frame.width} ${frame.height}`}
+    >
+      <rect width={frame.width} height={RULER_SIZE} fill="var(--mat-deep)" />
+      <rect width={RULER_SIZE} height={frame.height} fill="var(--mat-deep)" />
+      <path d={path} stroke="var(--mark)" strokeOpacity={0.75} strokeWidth={1} />
+      <g fill="var(--mat-ink)" fontSize={9}>
+        {labels(frame.x, frame.width).map(({ mm, at }) => (
+          <text key={`x${mm}`} x={at + 3} y={11}>
+            {mm}
+          </text>
+        ))}
+        {labels(frame.y, frame.height).map(({ mm, at }) => (
+          <text key={`y${mm}`} x={2} y={at + 12}>
+            {mm}
+          </text>
+        ))}
+      </g>
+    </svg>
+  )
 }
 
 function PunchGuidePreview({
@@ -312,6 +505,7 @@ function FlatPreview({
   | "onSettingsChange"
 >) {
   const { viewportRef, availableSize } = usePreviewViewport()
+  const pageRef = useRef<HTMLDivElement>(null)
   const guide = createPunchGuideViewModel(document, previewPunchGuide)
   const punchGuide = guide.guide
   const shownPages = readingPages(mode, currentPage, document.totalPages)
@@ -326,76 +520,93 @@ function FlatPreview({
     100
 
   return (
-    <section
-      ref={viewportRef}
-      className="preview-canvas flex min-h-0 min-w-0 flex-1 overflow-auto p-4"
-      aria-label="Preview canvas"
-    >
-      <div
-        className="preview-page-size relative m-auto flex shrink-0 shadow-paper"
-        style={{ width: dimensions.width * scale, height: dimensions.height * scale }}
+    <>
+      <section
+        ref={viewportRef}
+        className="preview-canvas flex min-h-0 min-w-0 flex-1 overflow-auto"
+        aria-label="Preview canvas"
       >
-        {guide.shown && punchGuide ? (
-          <PunchGuidePreview
+        <div
+          ref={pageRef}
+          className="preview-page-size relative m-auto flex shrink-0 shadow-paper"
+          style={{ width: dimensions.width * scale, height: dimensions.height * scale }}
+        >
+          {guide.shown && punchGuide ? (
+            <PunchGuidePreview
+              document={document}
+              punchGuide={punchGuide}
+              paperColor={settings.previewPaperColor}
+              ariaLabel={guide.ariaLabel}
+            />
+          ) : (
+            pages.map((page) => (
+              <div
+                className="h-full min-w-0 flex-1 not-first:border-l not-first:border-line"
+                key={page}
+              >
+                <EditableArtworkPage
+                  key={`${currentPage}:${editingDefaults}`}
+                  interactive={page === currentPage}
+                  editingDefaults={editingDefaults}
+                  artworkSelection={artworkSelection}
+                  onArtworkSelectionChange={onArtworkSelectionChange}
+                  artworkAspectRatioLocked={artworkAspectRatioLocked}
+                  onSettingsChange={onSettingsChange}
+                  settings={settings}
+                  punchHoleSets={document.punchHoleSets}
+                  logicalPage={page}
+                  paperColor={settings.previewPaperColor}
+                  showPunchHoles={document.punchHolePages.has(page)}
+                  className="block h-full w-full"
+                  ariaLabel={
+                    mode === "spread"
+                      ? `Notebook spread preview, page ${page}`
+                      : "Notebook page preview"
+                  }
+                />
+              </div>
+            ))
+          )}
+          <PreviewCaption
             document={document}
-            punchGuide={punchGuide}
-            paperColor={settings.previewPaperColor}
-            ariaLabel={guide.ariaLabel}
+            currentPage={currentPage}
+            mode={mode}
+            guideShown={guide.shown}
           />
-        ) : (
-          pages.map((page) => (
-            <div className="h-full min-w-0 flex-1" key={page}>
-              <EditableArtworkPage
-                key={`${currentPage}:${editingDefaults}`}
-                interactive={page === currentPage}
-                editingDefaults={editingDefaults}
-                artworkSelection={artworkSelection}
-                onArtworkSelectionChange={onArtworkSelectionChange}
-                artworkAspectRatioLocked={artworkAspectRatioLocked}
-                onSettingsChange={onSettingsChange}
-                settings={settings}
-                punchHoleSets={document.punchHoleSets}
-                logicalPage={page}
-                paperColor={settings.previewPaperColor}
-                showPunchHoles={document.punchHolePages.has(page)}
-                className="block h-full w-full"
-                ariaLabel={
-                  mode === "spread"
-                    ? `Notebook spread preview, page ${page}`
-                    : "Notebook page preview"
-                }
-              />
-            </div>
-          ))
-        )}
-      </div>
-    </section>
+        </div>
+      </section>
+      <CanvasGuides canvasRef={viewportRef} pageRef={pageRef} pixelsPerMm={scale} />
+    </>
   )
 }
 
 export function Preview(props: PreviewProps) {
-  const [physicalPreviewSupported] = useState(() =>
-    Boolean(document.createElement("canvas").getContext("webgl2")),
-  )
+  const { view: mode, onViewChange: setMode } = props
   const [zoom, setZoom] = useState(100)
-  const [mode, setMode] = useState<PreviewMode>("page")
   const [materialPreset, setMaterialPreset] = useState<MaterialPresetId>("everyday")
   const [opening, setOpening] = useState(65)
+  const toolbarProps: PreviewToolbarProps = {
+    ...props,
+    zoom,
+    onZoomChange: setZoom,
+    mode,
+    onModeChange: setMode,
+  }
+  const guideShown = createPunchGuideViewModel(props.document, props.previewPunchGuide).shown
+  const pager = guideShown ? null : <PreviewPageNavigation {...toolbarProps} />
+  const guideToggle =
+    props.settings.punchHolePlacement === "separate" ? <PunchGuideToggle {...toolbarProps} /> : null
   return (
-    <main className="preview-workspace h-full min-h-0 min-w-0 flex flex-col overflow-hidden bg-canvas">
-      <PreviewToolbar
-        {...props}
-        physicalPreviewSupported={physicalPreviewSupported}
-        zoom={zoom}
-        onZoomChange={setZoom}
-        mode={mode}
-        onModeChange={setMode}
-      />
+    <main
+      className="preview-workspace relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-mat"
+      data-view={mode}
+    >
+      <MobilePreviewModeSwitch {...toolbarProps} />
       {mode === "physical" ? (
         <Suspense
           fallback={
             <div
-              className="flex min-h-0 flex-1 items-center justify-center bg-primary text-primary-foreground"
+              className="flex min-h-0 flex-1 items-center justify-center bg-mat-deep text-xs text-mat-ink"
               role="status"
             >
               Loading Physical Design Preview…
@@ -411,10 +622,23 @@ export function Preview(props: PreviewProps) {
             opening={opening}
             onMaterialPresetChange={setMaterialPreset}
             onOpeningChange={setOpening}
+            pager={pager}
+            extraControls={guideToggle}
           />
         </Suspense>
       ) : (
-        <FlatPreview {...props} mode={mode} zoom={zoom} />
+        <>
+          <FlatPreview {...toolbarProps} />
+          <div className="preview-dock">
+            <div className="preview-pill">
+              {pager}
+              {pager && <PillDivider />}
+              <ZoomControls zoom={zoom} onZoomChange={setZoom} />
+              {guideToggle && <PillDivider />}
+              {guideToggle}
+            </div>
+          </div>
+        </>
       )}
     </main>
   )

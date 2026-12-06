@@ -1,0 +1,22 @@
+/* Dialog bodies: setup, projects, print / PDF. */
+
+/* Widths from the design (d09-d13). Two classes so they win over .workspace-dialog in index.css. */
+.workspace-dialog:has(> [data-slot="book-setup"]) {
+  width: min(760px, calc(100vw - 24px));
+}
+.workspace-dialog:has(> [data-slot="projects"]) {
+  width: min(520px, calc(100vw - 24px));
+}
+.workspace-dialog.print-dialog {
+  width: min(1040px, calc(100vw - 24px));
+}
+
+/* Setup rows use a wider label column (d09-d11). */
+.book-setup {
+  --field-label-width: 150px;
+}
+
+/* The printed-sheet preview keeps the whole sheet in view. */
+[data-slot="print-sheet-inspector"] {
+  --print-sheet-max-height: min(52svh, 420px);
+}

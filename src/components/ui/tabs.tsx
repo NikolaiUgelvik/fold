@@ -3,6 +3,16 @@ import type * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+/** Segmented track: Sunk fill, radius 8, 2 px padding. 48 px below 64rem (44 px items), 32 px above. */
+const segmentedTrackClassName =
+  "inline-flex h-12 w-full items-stretch gap-0.5 rounded-lg bg-muted p-0.5 text-muted-foreground lg:h-8"
+
+/** Segment item: the active item is Field with a soft shadow and weight 600. */
+const segmentedItemClassName =
+  "inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-35 lg:text-xs [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+
+const segmentedItemActiveClassName = "bg-card font-semibold text-foreground shadow-segment"
+
 function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
   return (
     <TabsPrimitive.Root
@@ -18,12 +28,8 @@ function TabBar({ className, ...props }: React.ComponentProps<typeof TabsPrimiti
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      data-variant="line"
-      className={cn(
-        "group/tabs-list inline-flex h-9 w-fit items-center justify-center gap-1 bg-transparent p-0.75 text-muted-foreground",
-        "h-8 w-full justify-start gap-5 rounded-none border-b px-5 py-0",
-        className,
-      )}
+      data-variant="segmented"
+      className={cn("group/tabs-list", segmentedTrackClassName, className)}
       {...props}
     />
   )
@@ -37,9 +43,8 @@ function TabBarTrigger({
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        "relative inline-flex tab-trigger-height flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground after:opacity-0 after:transition-opacity data-[state=active]:after:opacity-100",
-        "h-full flex-none items-end rounded-none px-0 pb-1 text-label font-bold tracking-label data-[state=active]:text-ring after:bg-ring",
+        segmentedItemClassName,
+        "data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-segment",
         className,
       )}
       {...props}
@@ -57,4 +62,77 @@ function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPr
   )
 }
 
-export { TabBar, TabBarTrigger, Tabs, TabsContent }
+type SegmentedOption<Value extends string> = {
+  value: Value
+  label: React.ReactNode
+  /** Accessible name when the label is an icon or abbreviated. */
+  ariaLabel?: string
+  title?: string
+  disabled?: boolean
+}
+
+/**
+ * Segmented control for a choice that is not a tab (view switch, Sudoku difficulty).
+ * Renders a group of toggle buttons with aria-pressed. `tone="dark"` is for use on the mat.
+ */
+function SegmentedControl<Value extends string>({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+  className,
+  itemClassName,
+  tone = "light",
+  disabled,
+}: {
+  value: Value | undefined
+  onChange: (value: Value) => void
+  options: readonly SegmentedOption<Value>[]
+  ariaLabel: string
+  className?: string
+  itemClassName?: string
+  tone?: "light" | "dark"
+  disabled?: boolean
+}) {
+  return (
+    <fieldset
+      aria-label={ariaLabel}
+      data-slot="segmented-control"
+      data-tone={tone}
+      className={cn(
+        segmentedTrackClassName,
+        "min-w-0",
+        tone === "dark" && "bg-white/12",
+        className,
+      )}
+    >
+      {options.map((option) => {
+        const active = option.value === value
+        return (
+          <button
+            key={option.value}
+            type="button"
+            data-slot="segmented-item"
+            data-state={active ? "active" : "inactive"}
+            aria-pressed={active}
+            aria-label={option.ariaLabel}
+            title={option.title}
+            disabled={disabled || option.disabled}
+            className={cn(
+              segmentedItemClassName,
+              tone === "dark" && "focus-visible:ring-white focus-visible:ring-offset-0",
+              tone === "dark" && !active && "text-primary-foreground hover:text-primary-foreground",
+              active && segmentedItemActiveClassName,
+              itemClassName,
+            )}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        )
+      })}
+    </fieldset>
+  )
+}
+
+export { SegmentedControl, type SegmentedOption, TabBar, TabBarTrigger, Tabs, TabsContent }
