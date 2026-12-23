@@ -1,4 +1,4 @@
-import { CircleHelp, RotateCcw } from "lucide-react"
+import { CircleAlert, RotateCcw } from "lucide-react"
 import {
   type ChangeEvent,
   type CSSProperties,
@@ -8,7 +8,12 @@ import {
   useState,
 } from "react"
 
-import { fieldBoxClassName } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { FieldDescription, FieldError, FieldLabel, Field as UiField } from "@/components/ui/field"
+import { fieldBoxClassName, Input } from "@/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { initialSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 
 export type FieldMetadata = {
@@ -16,133 +21,117 @@ export type FieldMetadata = {
   onReset?: () => void
 }
 
-/** How a hint or description shows: a compact line under the row, or a help icon with a tooltip. */
-export type HintDisplay = "line" | "help"
-
-/** "row": label left (104 px, 112 px from 64rem), control right. "stack": label above control. */
-export type FieldLayout = "row" | "stack"
+export type FieldProps = FieldMetadata & {
+  label: string
+  hint?: string
+  layout?: "row" | "stack"
+  className?: string
+}
 
 const controlHeight = "h-11 lg:h-8"
 const rowHeight = "min-h-11 lg:min-h-8"
-const focusWithin = "focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring/40"
 
 /** The bordered box of a number or colour field. Mixed values use the sunk fill. */
-function fieldBox(
-  mixed: boolean,
-  disabled: boolean | undefined,
-  ...classes: (string | undefined)[]
-) {
+function fieldBox(mixed: boolean, disabled?: boolean) {
   return cn(
     fieldBoxClassName,
-    focusWithin,
     controlHeight,
+    "flex min-w-0 items-center focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-1 focus-within:ring-offset-background",
     mixed && "bg-background",
     disabled && "opacity-50",
-    ...classes,
   )
 }
 
-function isChanged(state: FieldMetadata["state"]) {
+export function isChanged(state: FieldMetadata["state"]) {
   return state === "custom" || state === "mixed"
 }
 
-/** Yellow changed dot. Always pair it with a bold label (the design never uses yellow alone). */
 export function ChangedMarker({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
       data-slot="changed-marker"
-      className={cn("size-1.5 shrink-0 rounded-full bg-mark ring-1 ring-black/20", className)}
+      className={cn("size-1.5 shrink-0 rounded-full bg-mark ring-1 ring-foreground/35", className)}
     />
   )
 }
 
-/** Help icon. The text is in the title (pointer) and in an sr-only span that `id` names. */
-export function HelpTip({
-  text,
-  id,
-  className,
-}: {
-  text: string
-  id?: string
-  className?: string
-}) {
-  return (
-    <span
-      data-slot="help-tip"
-      title={text}
-      className={cn("inline-flex shrink-0 cursor-help text-muted-foreground", className)}
-    >
-      <CircleHelp aria-hidden="true" className="size-3.5" />
-      <span id={id} className="sr-only">
-        {text}
-      </span>
-    </span>
-  )
-}
-
-function ChangeStatus({ label, state, onReset }: FieldMetadata & { label: string }) {
-  const changed = isChanged(state)
+export function ChangeStatus({
+  label,
+  state,
+  onReset,
+  children,
+}: FieldMetadata & { label: string; children?: ReactNode }) {
+  if (!isChanged(state) && !onReset) return null
   return (
     <>
-      {changed && (
+      {isChanged(state) && (
         <span className="sr-only">
-          {state === "mixed" ? "Changed on some selected pages" : "Changed from notebook default"}
+          {label}{" "}
+          {state === "mixed" ? "changed on some selected pages" : "changed from notebook default"}
         </span>
       )}
       {onReset && (
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-xs"
           data-slot="field-reset"
-          className="relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none after:absolute after:-inset-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background lg:size-6 lg:after:-inset-1"
+          className="size-8 gap-0.5 text-muted-foreground lg:size-6"
           aria-label={`Reset ${label} to notebook defaults`}
-          title="Reset to notebook default"
-          onClick={onReset}
+          title={`Reset ${label} to notebook defaults`}
+          onClick={(event) => {
+            const field = event.currentTarget.closest(
+              "[data-slot=field], [data-slot=checkbox-field], .inspector-row",
+            )
+            const target = field?.querySelector<HTMLElement>(
+              "select, input:not([type=hidden]), [role=checkbox], [aria-pressed]",
+            )
+            target?.focus()
+            onReset()
+          }}
         >
-          <RotateCcw aria-hidden="true" className="size-3.5" />
-        </button>
+          {children}
+          <RotateCcw aria-hidden="true" className={children ? "size-3" : "size-3.5"} />
+        </Button>
       )}
     </>
   )
 }
 
-export function Field({
+export function PropertyField({
   label,
   htmlFor,
   hint,
-  hintDisplay = "line",
   layout = "row",
   className,
   state,
   onReset,
   labelAside,
   children,
-}: {
-  label: string
+}: FieldProps & {
   htmlFor: string
-  /** Added. A small control at the end of the label column, for example a lock toggle. */
   labelAside?: ReactNode
-  hint?: string
-  /** Added. Default "line". */
-  hintDisplay?: HintDisplay
-  /** Added. Default "row". */
-  layout?: FieldLayout
-  /** Added. Classes for the outer element. */
-  className?: string
   children: ReactNode
-} & FieldMetadata) {
+}) {
   const changed = isChanged(state)
-  const hintId = `${htmlFor}-hint`
   const stacked = layout === "stack"
   return (
-    <div
-      data-slot="field"
+    <UiField
       data-layout={layout}
       data-changed={changed || undefined}
       className={cn("grid min-w-0 content-start gap-1", className)}
     >
       <div
-        className={cn("flex min-w-0 gap-2", stacked ? "flex-col" : cn(rowHeight, "items-center"))}
+        className={cn(
+          "flex min-w-0 gap-2",
+          stacked
+            ? "flex-col"
+            : cn(
+                rowHeight,
+                "items-center max-sm:has-[select]:flex-col max-sm:has-[select]:items-stretch max-sm:has-[select]:gap-1 max-sm:has-[select]:*:w-full",
+              ),
+        )}
       >
         <div
           className={cn(
@@ -151,80 +140,94 @@ export function Field({
           )}
         >
           {changed && <ChangedMarker />}
-          <label
+          <FieldLabel
             className={cn(
-              "line-clamp-2 min-w-0 flex-1 text-xs leading-4 [overflow-wrap:anywhere]",
-              changed ? "font-semibold text-foreground" : "text-muted-foreground",
+              "block min-w-0 flex-1 text-xs leading-4 [overflow-wrap:anywhere]",
+              changed ? "font-semibold text-foreground" : "font-normal text-muted-foreground",
             )}
             htmlFor={htmlFor}
-            title={label}
           >
             {label}
-          </label>
-          {hint && hintDisplay === "help" && <HelpTip text={hint} id={hintId} />}
+          </FieldLabel>
           <ChangeStatus label={label} state={state} onReset={onReset} />
           {labelAside}
         </div>
         <div className={cn("min-w-0", stacked ? "w-full" : "flex-1")}>{children}</div>
       </div>
-      {hint && hintDisplay === "line" && (
-        <p id={hintId} className="text-xs leading-4 text-muted-foreground">
+      {hint && (
+        <FieldDescription id={`${htmlFor}-hint`} className="text-xs leading-4">
           {hint}
-        </p>
+        </FieldDescription>
+      )}
+    </UiField>
+  )
+}
+
+/** The live region is mounted before validation runs. */
+export function FieldFeedback({ id, error }: { id: string; error?: string }) {
+  return (
+    <div id={id} aria-live="polite">
+      {error && (
+        <FieldError className="mt-1 flex items-start gap-1 text-xs leading-4 wrap-anywhere">
+          <CircleAlert aria-hidden="true" className="size-4 shrink-0" />
+          {error}
+        </FieldError>
       )}
     </div>
   )
 }
 
-function roundToStep(value: number, step: number) {
-  return step === 1 ? Math.round(value) : value
+export type NumberProps = {
+  label: string
+  value: number | undefined
+  onChange: (value: number) => void
+  min: number
+  max: number
+  step?: number
+  disabled?: boolean
+  unit?: string
+  className?: string
 }
 
-/** Keeps the typed text while it is not a valid value, and commits valid values at once. */
-function useNumberDraft(
-  value: number | undefined,
-  {
-    min,
-    max,
-    step,
-    onChange,
-  }: { min: number; max: number; step: number; onChange: (value: number) => void },
-) {
-  const [draft, setDraft] = useState<{ text: string; committed: number | undefined } | null>(null)
-  const shownDraft = draft && Object.is(draft.committed, value) ? draft.text : null
+/** Apply valid edits to the live preview. Keep invalid drafts out of the notebook. */
+function useNumberDraft({ value, min, max, step = 1, label, onChange }: NumberProps) {
+  const [draft, setDraft] = useState<{
+    text: string
+    committed: number | undefined
+    invalid?: boolean
+  } | null>(null)
+  const current = draft && Object.is(draft.committed, value) ? draft : null
+  function valid(number: number) {
+    return (
+      Number.isFinite(number) &&
+      number >= min &&
+      number <= max &&
+      (step !== 1 || Number.isInteger(number))
+    )
+  }
+  const error = current?.invalid
+    ? `${label} must be a ${step === 1 ? "whole " : ""}number from ${min} to ${max}.`
+    : undefined
+
   return {
-    displayValue: shownDraft ?? value ?? "",
-    handleChange(event: ChangeEvent<HTMLInputElement>) {
-      const parsed = event.target.valueAsNumber
-      const valid = Number.isFinite(parsed) && parsed >= min && parsed <= max
-      const committed = valid ? roundToStep(parsed, step) : value
-      setDraft({ text: event.target.value, committed })
-      if (valid) onChange(roundToStep(parsed, step))
+    displayValue: current?.text ?? value ?? "",
+    error,
+    handleChange({ currentTarget: input }: ChangeEvent<HTMLInputElement>) {
+      const number = input.valueAsNumber
+      const commit = valid(number)
+      setDraft({ text: input.value, committed: commit ? number : value })
+      if (commit) onChange(number)
     },
-    handleBlur(event: FocusEvent<HTMLInputElement>) {
-      const parsed = event.target.valueAsNumber
-      if (Number.isFinite(parsed)) {
-        const committed = Math.min(max, Math.max(min, roundToStep(parsed, step)))
-        if (!Object.is(committed, value)) onChange(committed)
+    handleBlur({ currentTarget: input }: FocusEvent<HTMLInputElement>) {
+      if (input.validity.badInput || (input.value && !valid(input.valueAsNumber))) {
+        setDraft({ text: input.value, committed: value, invalid: true })
+      } else {
+        setDraft(null)
       }
-      setDraft(null)
     },
   }
 }
 
-function UnitSuffix({ id, unit }: { id: string; unit: string | undefined }) {
-  if (!unit) return null
-  return (
-    <span id={id} className="shrink-0 pr-2 text-xs text-muted-foreground">
-      {unit}
-    </span>
-  )
-}
-
-/**
- * Number input with draft handling and an optional unit suffix inside the field.
- * Use it alone to compose rows with two inputs (for example position X and Y).
- */
 export function NumberInput({
   id,
   label,
@@ -238,172 +241,89 @@ export function NumberInput({
   ariaLabel,
   ariaDescribedBy,
   className,
-}: {
+}: NumberProps & {
   id?: string
-  /** Used for the mixed-value accessible name. */
-  label: string
-  value: number | undefined
-  onChange: (value: number) => void
-  min: number
-  max: number
-  step?: number
-  disabled?: boolean
-  unit?: string
   ariaLabel?: string
   ariaDescribedBy?: string
-  className?: string
 }) {
   const unitId = useId()
-  const mixed = value === undefined
-  const { displayValue, handleChange, handleBlur } = useNumberDraft(value, {
+  const errorId = useId()
+  const labelProps =
+    value === undefined
+      ? { "aria-label": `${label} (mixed values)`, placeholder: "Mixed" }
+      : { "aria-label": ariaLabel }
+  const { displayValue, error, handleChange, handleBlur } = useNumberDraft({
+    value,
     min,
     max,
     step,
+    label,
     onChange,
   })
-  const describedBy = [ariaDescribedBy, unit && unitId].filter(Boolean).join(" ")
+  const describedBy = [ariaDescribedBy, unit && unitId, errorId].filter(Boolean).join(" ")
 
   return (
-    <div
-      data-slot="number-input"
-      data-mixed={mixed || undefined}
-      className={fieldBox(mixed, disabled, "flex min-w-0 items-center", className)}
-    >
-      <input
-        id={id}
-        data-slot="input"
-        type="number"
-        className="h-full w-full min-w-0 [appearance:textfield] bg-transparent px-2 text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed lg:text-xs [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-        value={displayValue}
-        {...(mixed
-          ? { placeholder: "Mixed", "aria-label": `${label} (mixed values)` }
-          : { "aria-label": ariaLabel })}
-        aria-describedby={describedBy || undefined}
-        min={min}
-        max={max}
-        step={step}
-        disabled={disabled}
-        onChange={handleChange}
-        onBlur={handleBlur}
-      />
-      <UnitSuffix id={unitId} unit={unit} />
+    <div className={cn("min-w-0", className)}>
+      <div
+        data-slot="number-input"
+        className={cn(
+          fieldBox(value === undefined, disabled),
+          "has-aria-invalid:border-destructive",
+        )}
+      >
+        <Input
+          id={id}
+          type="number"
+          className="h-full border-0 [appearance:textfield] bg-transparent px-2 py-0 shadow-none focus-visible:ring-0 lg:h-full [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          value={displayValue}
+          {...labelProps}
+          aria-describedby={describedBy}
+          aria-invalid={Boolean(error)}
+          min={min}
+          max={max}
+          step={step}
+          disabled={disabled}
+          onChange={handleChange}
+          onBlur={handleBlur}
+        />
+        {unit && (
+          <span id={unitId} className="shrink-0 pr-2 text-xs text-muted-foreground">
+            {unit}
+          </span>
+        )}
+      </div>
+      <FieldFeedback id={errorId} error={error} />
     </div>
   )
 }
 
 export function NumberField({
   label,
-  value,
-  onChange,
-  min,
-  max,
-  step = 1,
-  disabled,
-  unit,
   hint,
-  hintDisplay = "line",
   layout,
   className,
   state,
   onReset,
-}: {
-  label: string
-  value: number | undefined
-  onChange: (value: number) => void
-  min: number
-  max: number
-  step?: number
-  disabled?: boolean
-  /** Added. Unit suffix inside the field, for example "mm", "pt", "dots". */
-  unit?: string
-  /** Added. */
-  hint?: string
-  /** Added. */
-  hintDisplay?: HintDisplay
-  /** Added. */
-  layout?: FieldLayout
-  /** Added. Classes for the outer Field element. */
-  className?: string
-} & FieldMetadata) {
+  ...input
+}: NumberProps & FieldProps) {
   const id = useId()
   return (
-    <Field
+    <PropertyField
       label={label}
       htmlFor={id}
       hint={hint}
-      hintDisplay={hintDisplay}
       layout={layout}
       className={className}
       state={state}
       onReset={onReset}
     >
       <NumberInput
+        {...input}
         id={id}
         label={label}
-        value={value}
-        onChange={onChange}
-        min={min}
-        max={max}
-        step={step}
-        disabled={disabled}
-        unit={unit}
         ariaDescribedBy={hint ? `${id}-hint` : undefined}
       />
-    </Field>
-  )
-}
-
-function ColorInput({
-  id,
-  label,
-  value,
-  onChange,
-  disabled,
-  ariaDescribedBy,
-}: {
-  id: string
-  label: string
-  value: string | undefined
-  onChange: (value: string) => void
-  disabled?: boolean
-  ariaDescribedBy?: string
-}) {
-  const mixed = value === undefined
-  return (
-    <div
-      data-slot="color-input"
-      data-mixed={mixed || undefined}
-      className={fieldBox(mixed, disabled, "relative flex min-w-0 items-center gap-2 px-2")}
-    >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "size-4 shrink-0 rounded-sm border",
-          mixed ? "border-dashed border-border-strong bg-card" : "border-black/15",
-        )}
-        style={mixed ? undefined : { backgroundColor: value }}
-      />
-      <input
-        id={id}
-        data-slot="color"
-        className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-        type="color"
-        value={value ?? "#000000"}
-        disabled={disabled}
-        aria-label={mixed ? `${label} (mixed values; choose color)` : label}
-        aria-describedby={ariaDescribedBy}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      <span
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none min-w-0 truncate text-base lg:text-xs",
-          mixed ? "text-muted-foreground" : "uppercase",
-        )}
-      >
-        {value ?? "Mixed"}
-      </span>
-    </div>
+    </PropertyField>
   )
 }
 
@@ -413,46 +333,62 @@ export function ColorField({
   onChange,
   disabled,
   hint,
-  hintDisplay = "line",
   layout,
   className,
   state,
   onReset,
-}: {
-  label: string
+}: FieldProps & {
   value: string | undefined
   onChange: (value: string) => void
   disabled?: boolean
-  /** Added. */
-  hint?: string
-  /** Added. */
-  hintDisplay?: HintDisplay
-  /** Added. */
-  layout?: FieldLayout
-  /** Added. Classes for the outer Field element. */
-  className?: string
-} & FieldMetadata) {
+}) {
   const id = useId()
+  const mixed = value === undefined
   return (
-    <Field
+    <PropertyField
       label={label}
       htmlFor={id}
       hint={hint}
-      hintDisplay={hintDisplay}
       layout={layout}
       className={className}
       state={state}
       onReset={onReset}
     >
-      <ColorInput
-        id={id}
-        label={label}
-        value={value}
-        onChange={onChange}
-        disabled={disabled}
-        ariaDescribedBy={hint ? `${id}-hint` : undefined}
-      />
-    </Field>
+      <div
+        data-slot="color-input"
+        data-mixed={mixed || undefined}
+        className={cn(fieldBox(mixed, disabled), "relative gap-2 px-2")}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-4 shrink-0 rounded-sm border border-input",
+            mixed && "border-dashed bg-card",
+          )}
+          style={mixed ? undefined : { backgroundColor: value }}
+        />
+        <input
+          id={id}
+          data-slot="color"
+          className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+          type="color"
+          value={value ?? initialSettings.numberColor}
+          disabled={disabled}
+          aria-label={mixed ? `${label} (mixed values)` : label}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none min-w-0 truncate text-base lg:text-xs",
+            mixed ? "text-muted-foreground" : "uppercase",
+          )}
+        >
+          {value ?? "Mixed"}
+        </span>
+      </div>
+    </PropertyField>
   )
 }
 
@@ -472,7 +408,6 @@ export function SelectControl({
   options: Record<string, string>
   id?: string
   ariaLabel?: string
-  /** Added. */
   ariaDescribedBy?: string
   className?: string
   disabled?: boolean
@@ -480,15 +415,14 @@ export function SelectControl({
 }) {
   const mixed = value === undefined
   return (
-    <select
+    <NativeSelect
       id={id}
-      data-slot="select"
       data-mixed={mixed || undefined}
       className={cn(
         fieldBoxClassName,
         controlHeight,
-        "select-chevron min-w-0 cursor-pointer appearance-none truncate pr-7 pl-2 text-base lg:text-xs",
-        "data-[mixed]:bg-background data-[mixed]:text-muted-foreground",
+        "min-w-0 cursor-pointer truncate pr-7 pl-2 text-base lg:text-xs",
+        "data-mixed:bg-background data-mixed:text-muted-foreground",
         className,
       )}
       value={value ?? ""}
@@ -498,16 +432,20 @@ export function SelectControl({
       onChange={(event) => onChange(event.target.value)}
     >
       {mixed && (
-        <option value="" disabled>
+        <NativeSelectOption value="" disabled>
           Mixed
-        </option>
+        </NativeSelectOption>
       )}
       {Object.entries(options).map(([optionValue, label]) => (
-        <option value={optionValue} key={optionValue} style={optionStyle?.(optionValue)}>
+        <NativeSelectOption
+          value={optionValue}
+          key={optionValue}
+          style={optionStyle?.(optionValue)}
+        >
           {label}
-        </option>
+        </NativeSelectOption>
       ))}
-    </select>
+    </NativeSelect>
   )
 }
 
@@ -516,8 +454,7 @@ export function CheckboxField({
   onChange,
   title,
   description,
-  descriptionDisplay = "line",
-  className = "",
+  className,
   disabled,
   state,
   onReset,
@@ -526,8 +463,6 @@ export function CheckboxField({
   onChange: (checked: boolean) => void
   title: string
   description: string
-  /** Added. Default "line". */
-  descriptionDisplay?: HintDisplay
   className?: string
   disabled?: boolean
 } & FieldMetadata) {
@@ -535,45 +470,36 @@ export function CheckboxField({
   const changed = isChanged(state)
   const descriptionId = useId()
   return (
-    <div
+    <UiField
       data-slot="checkbox-field"
       data-changed={changed || undefined}
       className={cn("grid min-w-0 gap-0.5", className)}
     >
       <div className={cn("flex min-w-0 items-center gap-1.5", rowHeight)}>
-        <label
+        <FieldLabel
           className={cn(
-            "flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 text-sm text-foreground lg:text-xs",
+            "flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 text-sm font-normal text-foreground lg:min-h-8 lg:text-xs",
             disabled && "cursor-not-allowed opacity-50",
           )}
         >
-          <input
-            type="checkbox"
-            data-slot="checkbox"
-            className="size-4 shrink-0 cursor-pointer accent-foreground disabled:cursor-not-allowed"
+          <Checkbox
             checked={checked ?? false}
+            indeterminate={mixed}
             disabled={disabled}
-            aria-checked={mixed ? "mixed" : checked}
             aria-describedby={descriptionId}
-            ref={(input) => {
-              if (input) input.indeterminate = mixed
-            }}
-            onChange={(event) => onChange(event.target.checked)}
+            onCheckedChange={onChange}
           />
           <span className={cn("min-w-0", changed && "font-semibold")}>
             {title}
             {mixed ? " · Mixed" : ""}
           </span>
-        </label>
+        </FieldLabel>
         {changed && <ChangedMarker />}
-        {descriptionDisplay === "help" && <HelpTip text={description} id={descriptionId} />}
         <ChangeStatus label={title} state={state} onReset={onReset} />
       </div>
-      {descriptionDisplay === "line" && (
-        <p id={descriptionId} className="pl-6 text-xs leading-4 text-muted-foreground">
-          {description}
-        </p>
-      )}
-    </div>
+      <FieldDescription id={descriptionId} className="pl-8 text-xs leading-4">
+        {description}
+      </FieldDescription>
+    </UiField>
   )
 }

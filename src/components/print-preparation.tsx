@@ -1,8 +1,10 @@
-import { ChevronLeft, ChevronRight, Printer } from "lucide-react"
+import { ChevronLeft, ChevronRight, CircleAlert, Printer } from "lucide-react"
 import { type ReactNode, useMemo, useState } from "react"
 import { CheckboxField, SelectControl } from "@/components/form-controls"
 import { PageSvg } from "@/components/notebook-page"
+import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Field, FieldLabel } from "@/components/ui/field"
 import type { PrintPass } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { formatMillimeters, getPaperSize } from "@/lib/paper"
@@ -27,14 +29,14 @@ function passInstructions(settings: Settings, pass: PrintPass, cutFold: boolean)
           settings.yotsumeOrientation === "portrait")
           ? "long"
           : "short"
-      return `For a printer, enable double-sided printing and flip on the ${edge} edge. For a PDF, choose Save as PDF in the browser dialog; duplex is a setting for printing that PDF later.`
+      return `For a printer, select double-sided printing and flip on the ${edge} edge. For a PDF, select Save as PDF. Set double-sided printing when you print the PDF.`
     }
     case "fronts":
       return "Manual duplex · first pass. Print single-sided, then reload the stack without reordering it. Print the backs next. Test one sheet first to establish your printer’s feed orientation."
     case "guide":
       return "Print the punch guide separately, single-sided, at actual size. It is not part of the page sequence."
     default:
-      return "Manual duplex · second pass. Print single-sided. Choose same-order backs when the first front sheet is on top of the stack; choose reversed backs when the last front sheet is on top."
+      return "Manual duplex · second pass. Print single-sided. Choose same-order backs when the first front sheet is on top of the stack. Choose reversed backs when the last front sheet is on top."
   }
 }
 
@@ -70,7 +72,7 @@ function PrintSteps({
       </h3>
       <ol className="grid gap-2.5">
         {steps.map((step, index) => (
-          <li key={stepKeys[index]} className="flex gap-2.5 text-xs leading-[18px]">
+          <li key={stepKeys[index]} className="flex gap-2.5 text-xs leading-4.5">
             <span
               aria-hidden="true"
               className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-xs leading-none font-semibold"
@@ -91,7 +93,7 @@ function SheetArtwork({ document, sheet }: { document: NotebookDocument; sheet: 
   const { layout, paper } = document.pageLayout
   return (
     <div
-      className="print-sheet-preview grid overflow-hidden bg-white shadow-paper"
+      className="print-sheet-preview grid overflow-hidden bg-paper shadow-paper"
       data-layout={layout}
       data-divider={sheet.settings.pageDivider ? "on" : "off"}
       style={{
@@ -144,32 +146,34 @@ function SheetPreview({ document, sheets }: { document: NotebookDocument; sheets
       </p>
       {sheet ? (
         <>
-          <div className="flex w-full flex-wrap items-center gap-2">
-            <label htmlFor="print-preview-side" className="sr-only">
-              Preview sheet side
-            </label>
-            <SelectControl
-              id="print-preview-side"
-              className="w-full sm:w-[250px] lg:w-[250px]"
-              ariaDescribedBy="print-inspect-hint"
-              value={String(index)}
-              options={options}
-              onChange={(value) => setSideIndex(Number(value))}
-            />
+          <div className="flex w-full flex-wrap items-end gap-2">
+            <Field className="min-w-0 gap-1 text-foreground sm:flex-1">
+              <FieldLabel htmlFor="print-preview-side" className="text-xs text-mat-ink">
+                Preview sheet side
+              </FieldLabel>
+              <SelectControl
+                id="print-preview-side"
+                className="w-full focus-visible:ring-toolbar-foreground focus-visible:ring-offset-1 focus-visible:ring-offset-toolbar"
+                ariaDescribedBy="print-inspect-hint"
+                value={String(index)}
+                options={options}
+                onChange={(value) => setSideIndex(Number(value))}
+              />
+            </Field>
             <div
               data-slot="print-side-pager"
-              className="ml-auto flex h-12 items-center gap-0.5 rounded-[10px] bg-ink p-1 text-primary-foreground shadow-float lg:h-10"
+              className="flex items-center gap-0.5 rounded-lg bg-toolbar p-1 text-toolbar-foreground shadow-float"
             >
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="text-primary-foreground hover:bg-white/12"
+                className="text-toolbar-foreground hover:bg-toolbar-foreground/15 focus-visible:ring-toolbar-foreground focus-visible:ring-offset-0"
                 aria-label="Previous print side"
                 disabled={index === 0}
                 onClick={() => setSideIndex(index - 1)}
               >
-                <ChevronLeft />
+                <ChevronLeft aria-hidden="true" />
               </Button>
               <span className="px-1.5 text-xs whitespace-nowrap" aria-live="polite">
                 Output side {index + 1} of {sheets.length}
@@ -178,12 +182,12 @@ function SheetPreview({ document, sheets }: { document: NotebookDocument; sheets
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="text-primary-foreground hover:bg-white/12"
+                className="text-toolbar-foreground hover:bg-toolbar-foreground/15 focus-visible:ring-toolbar-foreground focus-visible:ring-offset-0"
                 aria-label="Next print side"
                 disabled={index >= sheets.length - 1}
                 onClick={() => setSideIndex(index + 1)}
               >
-                <ChevronRight />
+                <ChevronRight aria-hidden="true" />
               </Button>
             </div>
           </div>
@@ -236,9 +240,9 @@ export function PrintPreparation({
   return (
     <div
       data-slot="print-preparation"
-      className="grid lg:min-h-[548px] lg:grid-cols-[420px_minmax(0,1fr)]"
+      className="grid grid-cols-1 lg:min-h-137 lg:grid-cols-[26.25rem_minmax(0,1fr)]"
     >
-      <fieldset className="flex min-w-0 flex-col gap-4 p-5" disabled={busy}>
+      <fieldset className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
         <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3.5">
           <SummaryItem term="Paper sheet">
             {getPaperSize(settings.paper).sheetName}, {formatMillimeters(paper.width)} ×{" "}
@@ -260,26 +264,28 @@ export function PrintPreparation({
             </dd>
           </div>
         </dl>
-        <div className="grid gap-1.5">
-          <label htmlFor="print-pass" className="text-xs font-semibold">
+        <Field className="gap-1.5">
+          <FieldLabel htmlFor="print-pass" className="text-xs font-semibold">
             Print pass
-          </label>
+          </FieldLabel>
           <SelectControl
             id="print-pass"
+            disabled={busy}
             value={pass}
             onChange={(value) => setPass(value as PrintPass)}
             options={{
-              all: "All sides · PDF or automatic duplex",
-              fronts: "Fronts only · manual duplex",
+              all: "All sides · PDF or duplex",
+              fronts: "Fronts · manual duplex",
               backs: "Backs · same order",
               "backs-reversed": "Backs · reversed order",
               ...(document.guide ? { guide: "Punch guide only" } : {}),
             }}
           />
-        </div>
+        </Field>
         {document.guide && pass === "all" && (
           <CheckboxField
             checked={includeGuide}
+            disabled={busy}
             onChange={setIncludeGuide}
             title="Append separate punch guide"
             description="Adds one output side after the notebook. You can instead print the guide separately using Punch guide only."
@@ -292,23 +298,29 @@ export function PrintPreparation({
           </p>
         )}
         <PrintSteps settings={settings} pass={pass} cutFold={cutFold} />
-        {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
-        )}
         <div className="mt-auto grid gap-1.5 pt-2">
+          <div aria-live="polite">
+            {error && (
+              <Alert variant="destructive" className="wrap-anywhere">
+                <CircleAlert aria-hidden="true" />
+                <p>{error} Check the preview and try again.</p>
+              </Alert>
+            )}
+            {busy && <span className="sr-only">Preparing pages for print.</span>}
+          </div>
           <Button
             type="button"
-            className="w-full lg:h-10 lg:text-[13px]"
-            disabled={busy}
+            className="justify-self-start lg:h-10"
+            aria-disabled={busy}
             aria-describedby="print-open-hint"
-            onClick={() => onPrint(pass, includeGuide)}
+            onClick={() => {
+              if (!busy) onPrint(pass, includeGuide)
+            }}
           >
-            <Printer />
+            <Printer aria-hidden="true" />
             {busy ? "Preparing pages…" : "Open print dialog"}
           </Button>
-          <p id="print-open-hint" className="text-center text-xs text-muted-foreground">
+          <p id="print-open-hint" className="text-xs text-muted-foreground">
             Fold opens your browser’s print dialog. Print directly or choose Save as PDF there.
           </p>
         </div>

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Maximize, Minus, Plus } from "lucide-react"
+import { BookOpen, Box, ChevronLeft, ChevronRight, File, Maximize, Minus, Plus } from "lucide-react"
 import { lazy, type RefObject, Suspense, useId, useLayoutEffect, useRef, useState } from "react"
 
 import {
@@ -6,7 +6,9 @@ import {
   type EditableArtworkPageProps,
 } from "@/components/editable-artwork-page"
 import { PageSvg } from "@/components/notebook-page"
+import { PageInputError } from "@/components/page-input-error"
 import { PillButton, PillDivider, parsePageJump } from "@/components/preview-pill"
+import { Input } from "@/components/ui/input"
 import { SegmentedControl } from "@/components/ui/tabs"
 import { isFoldedBinding } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
@@ -62,26 +64,49 @@ function MobilePreviewModeSwitch({
   "mode" | "physicalPreviewSupported" | "onModeChange" | "onPreviewPunchGuideChange"
 >) {
   return (
-    <div className="preview-mode-switch absolute top-2.5 left-3 z-10 lg:hidden">
+    <div className="preview-mode-switch absolute top-2 left-2 z-10 lg:hidden">
       <SegmentedControl
         ariaLabel="Preview mode"
         tone="dark"
-        className="h-11 w-auto"
-        itemClassName="px-3 text-[13px]"
+        className="h-11 w-auto bg-toolbar"
+        itemClassName="w-9 px-1 text-sm sm:w-auto sm:px-3"
         value={mode}
         onChange={(value) => {
           onPreviewPunchGuideChange(false)
           onModeChange(value)
         }}
         options={[
-          { value: "page", label: "Page" },
-          { value: "spread", label: "Spread" },
+          {
+            value: "page",
+            label: (
+              <>
+                <File aria-hidden="true" className="sm:hidden" />
+                <span className="max-sm:sr-only">Page</span>
+              </>
+            ),
+            title: "Page",
+          },
+          {
+            value: "spread",
+            label: (
+              <>
+                <BookOpen aria-hidden="true" className="sm:hidden" />
+                <span className="max-sm:sr-only">Spread</span>
+              </>
+            ),
+            title: "Spread",
+          },
           {
             value: "physical",
-            label: "Physical",
+            label: (
+              <>
+                <Box aria-hidden="true" className="sm:hidden" />
+                <span className="max-sm:sr-only">Physical</span>
+              </>
+            ),
             disabled: !physicalPreviewSupported,
             title: physicalPreviewSupported
-              ? undefined
+              ? "Physical"
               : "Physical Design Preview requires WebGL 2",
           },
         ]}
@@ -103,10 +128,10 @@ function ZoomControls({ zoom, onZoomChange }: Pick<PreviewToolbarProps, "zoom" |
         disabled={zoom <= 50}
         onClick={() => onZoomChange(Math.max(50, zoom - 25))}
       >
-        <Minus />
+        <Minus aria-hidden="true" />
       </PillButton>
       <span
-        className="hidden w-11 text-center text-xs tabular-nums text-primary-foreground lg:inline-block"
+        className="w-11 text-center text-xs tabular-nums text-toolbar-foreground max-lg:sr-only"
         aria-live="polite"
       >
         {zoom}%
@@ -116,7 +141,7 @@ function ZoomControls({ zoom, onZoomChange }: Pick<PreviewToolbarProps, "zoom" |
         disabled={zoom >= 300}
         onClick={() => onZoomChange(Math.min(300, zoom + 25))}
       >
-        <Plus />
+        <Plus aria-hidden="true" />
       </PillButton>
       <PillDivider />
       <PillButton
@@ -163,7 +188,7 @@ function PunchGuideToggle({
 const navigationLabels = {
   page: { previous: "Previous page", next: "Next page" },
   spread: { previous: "Previous spread", next: "Next spread" },
-  physical: { previous: "Physical previous", next: "Physical next" },
+  physical: { previous: "Previous spread", next: "Next spread" },
 }
 
 /** Editable page number ("Go to page"), shown as the current page or spread. */
@@ -177,69 +202,87 @@ function PageNumberField({
 }) {
   const id = useId()
   const [draft, setDraft] = useState<string | null>(null)
-  const [error, setError] = useState("")
+  const [editedPage, setEditedPage] = useState(currentPage)
+  const [validation, setValidation] = useState<"blur" | "submit" | null>(null)
   const shown = draft ?? label
+  const error = validation ? parsePageJump(shown, document.totalPages).error : null
+
+  function reset() {
+    setDraft(null)
+    setValidation(null)
+  }
+  if (editedPage !== currentPage) {
+    setEditedPage(currentPage)
+    reset()
+  }
+
   return (
     <form
-      className="relative flex items-center gap-1.5 px-1"
+      className="relative flex items-center gap-1 px-1 text-xs text-toolbar-foreground"
+      noValidate
       onSubmit={(event) => {
         event.preventDefault()
-        const { page, error } = parsePageJump(draft ?? "", document.totalPages)
-        if (page === null) {
-          setError(error)
+        const result = parsePageJump(draft ?? String(currentPage), document.totalPages)
+        if (result.page === null) {
+          setValidation("submit")
           return
         }
-        setError("")
-        setDraft(null)
-        onCurrentPageChange(page)
-        event.currentTarget.querySelector("input")?.blur()
+        reset()
+        onCurrentPageChange(result.page)
+        const input = event.currentTarget.querySelector("input")
+        requestAnimationFrame(() => input?.select())
       }}
     >
-      <input
-        id={`${id}-page`}
-        className="h-11 min-w-8 rounded bg-transparent px-0.5 text-center text-base font-semibold tabular-nums text-primary-foreground outline-none focus-visible:ring-2 focus-visible:ring-white lg:h-6 lg:bg-white/12 lg:px-1 lg:text-xs"
-        style={{ width: `${Math.max(2, shown.length) + 1.5}ch` }}
-        inputMode="numeric"
-        enterKeyHint="go"
-        autoComplete="off"
-        aria-label="Go to page"
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${id}-error` : `${id}-total`}
-        value={shown}
-        onFocus={(event) => {
-          setDraft(String(currentPage))
-          const input = event.currentTarget
-          requestAnimationFrame(() => input.select())
-        }}
-        onBlur={() => {
-          setDraft(null)
-          setError("")
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape") return
-          setDraft(null)
-          setError("")
-          event.currentTarget.blur()
-        }}
-        onChange={(event) => {
-          setDraft(event.target.value)
-          setError("")
-        }}
-      />
-      <span id={`${id}-total`} className="text-sm whitespace-nowrap text-mat-ink lg:text-xs">
-        <span className="lg:hidden">/ </span>
-        <span className="hidden lg:inline">of </span>
-        {document.totalPages}
+      <div className="flex flex-col items-center gap-0.5 sm:flex-row sm:gap-1.5">
+        <label htmlFor={id} className="leading-3">
+          Page
+        </label>
+        <Input
+          id={id}
+          className="h-6 min-w-8 rounded border-toolbar-foreground/70 bg-toolbar-foreground/10 px-0.5 py-0 text-center text-base font-semibold tabular-nums text-toolbar-foreground focus-visible:border-toolbar-foreground focus-visible:ring-toolbar-foreground lg:h-6 lg:text-xs"
+          style={{ width: `${Math.min(9.5, Math.max(2, shown.length) + 1)}ch` }}
+          inputMode="numeric"
+          enterKeyHint="go"
+          autoComplete="off"
+          required
+          aria-label="Go to page"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : `${id}-total`}
+          value={shown}
+          onFocus={(event) => {
+            setValidation(null)
+            setDraft((previous) => previous ?? String(currentPage))
+            const input = event.currentTarget
+            requestAnimationFrame(() => input.select())
+          }}
+          onBlur={() => {
+            if (validation === "submit") return
+            if (draft?.trim() && parsePageJump(draft, document.totalPages).error)
+              setValidation("blur")
+            else reset()
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              reset()
+              event.currentTarget.select()
+            }
+          }}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            setValidation(null)
+          }}
+        />
+      </div>
+      <span id={`${id}-total`} className="whitespace-nowrap max-sm:sr-only" aria-live="polite">
+        <span className="sr-only">{label} </span>
+        of {document.totalPages}
       </span>
-      {error && (
-        <p
-          id={`${id}-error`}
-          role="alert"
-          className="absolute top-full right-0 mt-3 rounded-md bg-card px-2 py-1 text-xs whitespace-nowrap text-destructive shadow-float lg:top-auto lg:right-auto lg:bottom-full lg:left-0 lg:mt-0 lg:mb-3"
-        >
-          {error}
-        </p>
-      )}
+      <PageInputError
+        inputId={id}
+        message={error}
+        submitted={validation === "submit"}
+        className="absolute top-full right-0 z-10 mt-2 w-48 rounded-md bg-card shadow-float has-[[data-slot=field-error]]:p-2 lg:top-auto lg:right-auto lg:bottom-full lg:left-0 lg:mt-0 lg:mb-2"
+      />
     </form>
   )
 }
@@ -261,21 +304,21 @@ function PreviewPageNavigation(
   return (
     <div className="preview-pill-group preview-pager">
       <PillButton
-        className="max-lg:min-w-10"
+        className="max-sm:min-w-8"
         aria-label={labels.previous}
         disabled={previousPage === currentPage}
         onClick={() => onCurrentPageChange(previousPage)}
       >
-        <ChevronLeft />
+        <ChevronLeft aria-hidden="true" />
       </PillButton>
       <PageNumberField {...props} label={shownPages.join("–")} />
       <PillButton
-        className="max-lg:min-w-10"
+        className="max-sm:min-w-8"
         aria-label={labels.next}
         disabled={nextPage === currentPage}
         onClick={() => onCurrentPageChange(nextPage)}
       >
-        <ChevronRight />
+        <ChevronRight aria-hidden="true" />
       </PillButton>
     </div>
   )
@@ -478,6 +521,18 @@ function PunchGuidePreview({
   )
 }
 
+function previewPages(
+  mode: PreviewMode,
+  currentPage: number,
+  totalPages: number,
+  settings: Settings,
+) {
+  const pages = readingPages(mode, currentPage, totalPages)
+  return settings.binding === "yotsume" && settings.bindingEdge === "right"
+    ? pages.toReversed()
+    : pages
+}
+
 function FlatPreview({
   settings,
   document,
@@ -508,9 +563,7 @@ function FlatPreview({
   const pageRef = useRef<HTMLDivElement>(null)
   const guide = createPunchGuideViewModel(document, previewPunchGuide)
   const punchGuide = guide.guide
-  const shownPages = readingPages(mode, currentPage, document.totalPages)
-  const rightBound = settings.binding === "yotsume" && settings.bindingEdge === "right"
-  const pages = rightBound && shownPages.length === 2 ? [...shownPages].reverse() : shownPages
+  const pages = previewPages(mode, currentPage, document.totalPages, settings)
   const dimensions = guide.shown
     ? document.pageLayout.paper
     : { width: document.pageSize.width * pages.length, height: document.pageSize.height }
@@ -523,7 +576,8 @@ function FlatPreview({
     <>
       <section
         ref={viewportRef}
-        className="preview-canvas flex min-h-0 min-w-0 flex-1 overflow-auto"
+        className="preview-canvas flex min-h-0 min-w-0 flex-1 overflow-auto focus-visible:-outline-offset-3 focus-visible:outline-2 focus-visible:outline-toolbar-foreground"
+        tabIndex={zoom > 100 ? 0 : undefined}
         aria-label="Preview canvas"
       >
         <div
@@ -547,6 +601,7 @@ function FlatPreview({
                 <EditableArtworkPage
                   key={`${currentPage}:${editingDefaults}`}
                   interactive={page === currentPage}
+                  pixelsPerMm={scale}
                   editingDefaults={editingDefaults}
                   artworkSelection={artworkSelection}
                   onArtworkSelectionChange={onArtworkSelectionChange}
@@ -597,7 +652,8 @@ export function Preview(props: PreviewProps) {
   const guideToggle =
     props.settings.punchHolePlacement === "separate" ? <PunchGuideToggle {...toolbarProps} /> : null
   return (
-    <main
+    <section
+      aria-label="Notebook preview"
       className="preview-workspace relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-mat"
       data-view={mode}
     >
@@ -640,6 +696,6 @@ export function Preview(props: PreviewProps) {
           </div>
         </>
       )}
-    </main>
+    </section>
   )
 }

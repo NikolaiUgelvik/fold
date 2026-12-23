@@ -1,5 +1,6 @@
 import { ArrowDownToLine, ArrowUpToLine, Copy, Layers, Lock, LockOpen, Trash2 } from "lucide-react"
-import { type ReactNode, useId } from "react"
+import Image from "next/image"
+import { type ReactNode, useId, useRef, useState } from "react"
 
 import { artworkBoundsFor, artworkPlacements, updatePlacements } from "@/components/artwork-editing"
 import {
@@ -8,7 +9,8 @@ import {
   ArtworkImportStatus,
   useArtworkImport,
 } from "@/components/artwork-import"
-import { Field, HelpTip, NumberInput } from "@/components/form-controls"
+import { ConfirmArtworkDeletion } from "@/components/confirm-action"
+import { NumberInput, PropertyField } from "@/components/form-controls"
 import { Button } from "@/components/ui/button"
 import { type Artwork, type ArtworkPlacement, fitArtwork, pruneArtwork } from "@/lib/artwork"
 import type { Settings, SettingsUpdate } from "@/lib/settings"
@@ -28,10 +30,9 @@ export type ArtworkEditorProps = {
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000
 
-const LAYER_HELP =
-  "Later items appear in front. Page artwork is always in front of shared artwork. Select an image here or on the flat preview; drag it to move and use its corner to resize."
+const LAYER_HELP = "Later images appear in front. Select an image to edit its position or size."
 const GEOMETRY_HELP =
-  "X and Y measure the unrotated image’s top-left from the content margins. Rotated artwork stays entirely inside the margins; oversized artwork is reduced to fit."
+  "Position and size use millimeters. X and Y measure from the margins to the top left corner before rotation. Images shrink to fit the margins."
 
 function ArtworkList({
   artwork,
@@ -62,7 +63,10 @@ function ArtworkList({
               className="h-auto min-h-11 w-full justify-start gap-2 px-2 py-1 font-normal lg:h-auto lg:min-h-9 lg:px-2"
               onClick={() => onArtworkSelectionChange({ id: placement.id, global })}
             >
-              <img
+              <Image
+                unoptimized
+                width={20}
+                height={20}
                 src={asset.src}
                 alt=""
                 className="size-5 shrink-0 rounded-sm bg-card object-contain"
@@ -104,14 +108,14 @@ function ArtworkGeometry({
   const LockIcon = artworkAspectRatioLocked ? Lock : LockOpen
   return (
     <>
-      <Field label="Position" htmlFor={`${id}-x`}>
+      <PropertyField label="Position" htmlFor={`${id}-x`}>
         <div className="flex min-w-0 gap-1.5">
           {(["x", "y"] as const).map((key) => (
             <NumberInput
               key={key}
               id={`${id}-${key}`}
               label={`${key.toUpperCase()} (mm)`}
-              ariaLabel={`${key.toUpperCase()} (mm)`}
+              ariaLabel={`Position ${key.toUpperCase()} (mm)`}
               unit={key.toUpperCase()}
               value={round3(placement[key])}
               min={-extent}
@@ -122,8 +126,8 @@ function ArtworkGeometry({
             />
           ))}
         </div>
-      </Field>
-      <Field
+      </PropertyField>
+      <PropertyField
         label="Size"
         htmlFor={`${id}-width`}
         labelAside={
@@ -147,7 +151,7 @@ function ArtworkGeometry({
               key={key}
               id={`${id}-${key}`}
               label={`${key === "width" ? "Width" : "Height"} (mm)`}
-              ariaLabel={`${key === "width" ? "Width" : "Height"} (mm)`}
+              ariaLabel={`Size ${key === "width" ? "Width" : "Height"} (mm)`}
               unit={key === "width" ? "W" : "H"}
               value={round3(placement[key])}
               min={0.1}
@@ -158,8 +162,8 @@ function ArtworkGeometry({
             />
           ))}
         </div>
-      </Field>
-      <Field label="Rotation" htmlFor={`${id}-rotation`}>
+      </PropertyField>
+      <PropertyField label="Rotation" htmlFor={`${id}-rotation`}>
         <NumberInput
           id={`${id}-rotation`}
           label="Rotation (degrees clockwise)"
@@ -171,7 +175,7 @@ function ArtworkGeometry({
           step={0.1}
           onChange={(value) => update("rotation", value)}
         />
-      </Field>
+      </PropertyField>
     </>
   )
 }
@@ -190,7 +194,11 @@ function resolveArtworkSelection(props: ArtworkEditorProps) {
 }
 
 function SelectedArtworkEditor(
-  props: ArtworkEditorProps & { bounds: { width: number; height: number }; hasRoom: boolean },
+  props: ArtworkEditorProps & {
+    bounds: { width: number; height: number }
+    hasRoom: boolean
+    fallbackFocus: React.RefObject<HTMLHeadingElement | null>
+  },
 ) {
   const {
     settings,
@@ -201,6 +209,7 @@ function SelectedArtworkEditor(
     bounds,
     hasRoom,
   } = props
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const selected = resolveArtworkSelection(props)
   if (!selected) return null
   const { selection, placements, selectedIndex, storedPlacement, asset } = selected
@@ -291,7 +300,7 @@ function SelectedArtworkEditor(
       <h4 className="sr-only">{asset.name}</h4>
       {selection.global && !editingDefaults && (
         <p className="text-xs leading-4 text-muted-foreground">
-          Editing shared artwork: changes affect every page.
+          Changes to shared artwork affect every page.
         </p>
       )}
       {hasRoom && (
@@ -321,14 +330,22 @@ function SelectedArtworkEditor(
           type="button"
           variant="danger"
           size="icon"
-          className="ml-auto"
           aria-label="Delete artwork"
           title="Delete artwork"
-          onClick={removeSelected}
+          onClick={() => setConfirmDelete(true)}
         >
           <Trash2 aria-hidden="true" />
         </Button>
       </div>
+      {confirmDelete && (
+        <ConfirmArtworkDeletion
+          name={asset.name}
+          global={selection.global}
+          fallbackFocus={props.fallbackFocus}
+          onConfirm={removeSelected}
+          onClose={() => setConfirmDelete(false)}
+        />
+      )}
       {!selection.global && (
         <Button
           type="button"
@@ -338,42 +355,63 @@ function SelectedArtworkEditor(
           onClick={promoteSelected}
         >
           <Layers aria-hidden="true" />
-          Move to every page
+          Share across pages
         </Button>
       )}
-      {hasRoom && (
-        <p className="flex items-start gap-1.5 text-xs leading-4 text-muted-foreground">
-          <span className="min-w-0 flex-1">
-            Position and size are in mm from the content margins.
-          </span>
-          <HelpTip text={GEOMETRY_HELP} />
-        </p>
-      )}
+      {hasRoom && <p className="text-xs leading-4 text-muted-foreground">{GEOMETRY_HELP}</p>}
     </div>
   )
 }
 
 function ArtworkSectionHeader({
+  heading,
   title,
   help,
   children,
 }: {
+  heading: React.RefObject<HTMLHeadingElement | null>
   title: string
   help: string
   children?: ReactNode
 }) {
   return (
-    <div className="inspector-section-header">
-      <h3 className="inspector-section-title">{title}</h3>
-      <HelpTip text={help} />
-      <span className="flex-1" />
-      {children}
-    </div>
+    <>
+      <div className="inspector-section-header">
+        <h3 ref={heading} tabIndex={-1} className="inspector-section-title">
+          {title}
+        </h3>
+        <span className="flex-1" />
+        {children}
+      </div>
+      <p className="text-xs leading-4 text-muted-foreground">{help}</p>
+    </>
+  )
+}
+
+function ArtworkImportBody({
+  importer,
+  empty,
+  hasRoom,
+}: {
+  importer: ReturnType<typeof useArtworkImport>
+  empty: boolean
+  hasRoom: boolean
+}) {
+  return (
+    <>
+      {empty && <ArtworkDropZone importer={importer} />}
+      <div aria-live="polite" className="text-xs text-muted-foreground">
+        {!hasRoom && "Reduce the margins to make room for artwork."}
+      </div>
+      <ArtworkImportStatus importer={importer} />
+    </>
   )
 }
 
 export function ArtworkEditor(props: ArtworkEditorProps) {
   const { settings, currentPage, editingDefaults, artworkSelection } = props
+  const globalHeading = useRef<HTMLHeadingElement>(null)
+  const pageHeading = useRef<HTMLHeadingElement>(null)
   const artwork = settings.artwork
   const bounds = artworkBoundsFor(settings, currentPage)
   const hasRoom = bounds.width > 0 && bounds.height > 0
@@ -384,29 +422,31 @@ export function ArtworkEditor(props: ArtworkEditorProps) {
     <ArtworkImportButton importer={importer} />
   )
   const importBody = (
-    <>
-      {importTargetPlacements.length === 0 && <ArtworkDropZone importer={importer} />}
-      {!hasRoom && (
-        <p role="status" className="text-xs text-muted-foreground">
-          Reduce the margins to make room for artwork.
-        </p>
-      )}
-      <ArtworkImportStatus importer={importer} />
-    </>
+    <ArtworkImportBody
+      importer={importer}
+      empty={importTargetPlacements.length === 0}
+      hasRoom={hasRoom}
+    />
   )
   const selectedEditor = (global: boolean) =>
     artworkSelection?.global === global && (
-      <SelectedArtworkEditor {...props} bounds={bounds} hasRoom={hasRoom} />
+      <SelectedArtworkEditor
+        {...props}
+        bounds={bounds}
+        hasRoom={hasRoom}
+        fallbackFocus={global ? globalHeading : pageHeading}
+      />
     )
 
   const globalSection = (
     <section className="inspector-section" aria-label={editingDefaults ? "Artwork" : undefined}>
       <ArtworkSectionHeader
+        heading={globalHeading}
         title="Artwork on every page"
         help={
           editingDefaults
-            ? `Notebook defaults edit shared artwork on every page. Each page positions it relative to its own margins. ${LAYER_HELP}`
-            : `Shared artwork changes on every page. ${LAYER_HELP}`
+            ? `Each page positions shared images relative to its margins. ${LAYER_HELP}`
+            : "Shared images appear behind page artwork. Changes affect every page."
         }
       >
         {editingDefaults && importControls}
@@ -431,8 +471,9 @@ export function ArtworkEditor(props: ArtworkEditorProps) {
     <section className="contents" aria-label="Artwork">
       <section className="inspector-section">
         <ArtworkSectionHeader
+          heading={pageHeading}
           title={`Artwork on page ${currentPage}`}
-          help={`Artwork edits target current logical page ${currentPage}, not the multi-page selection. Shared artwork changes on every page. ${LAYER_HELP}`}
+          help={`Changes apply only to page ${currentPage}. ${LAYER_HELP}`}
         >
           {importControls}
         </ArtworkSectionHeader>

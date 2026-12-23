@@ -1,12 +1,18 @@
 # Fold
 
-A browser-only Vite, React, TypeScript, and shadcn/ui app for designing
-notebook pages and imposing them onto folded or cut ISO A-series and US paper sheets.
+Use Fold to design notebook pages and arrange them on ISO A-series or US paper.
+
+Fold uses Next.js 16 with the App Router, React 19, strict TypeScript,
+Tailwind CSS 4, and shadcn/ui with Base UI. The page is static. The editor
+loads in the browser to recover the local draft before it saves changes.
+The interface follows the system color scheme. Paper and print colors stay the same.
 
 ## Run
 
+Use Node.js 24 and npm.
+
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
@@ -14,14 +20,20 @@ npm run dev
 
 ```sh
 npm test
+npm run check
+npm run typecheck
+npm run fallow
 npm run build
 ```
+
+Use `npm run preview` to serve the static export from `dist/`.
+The Docker build exports the same files. No Next.js server is required.
 
 ## Editing a notebook
 
 The Pages rail is the editing target. Click a page, Shift-click a range,
 or Ctrl/Cmd-click to toggle individual pages. Type ranges such as `3–16,21–24`,
-`all`, `odd`, or `even` in the **Select pages** field and press Enter, or use
+`all`, `odd`, or `even` in the **Page range** field and press Enter, or use
 the **All**, **Odd**, and **Even** chips. For Coptic binding, click a Signature
 header to select the pages of that Signature. **Select multiple** shows
 checkboxes for touch. Left and Right move one page, Up and Down one row; Shift extends the selection
@@ -31,7 +43,7 @@ the preview toolbar and press Enter.
 Style, Layout, and page templates act on the same selection. Mixed values display
 **Mixed**; changing a field applies only that property, preserving the other
 values on each page. Artwork instead targets the current page or every page.
-**Notebook defaults** instead changes inherited appearance while preserving
+**Edit defaults** changes inherited appearance while preserving
 page customizations. Each customized appearance field shows a yellow dot and has its own reset button;
 resetting one field does not discard other customizations or content.
 **Reset all** at the bottom of the inspector resets all appearance values of the
@@ -49,9 +61,9 @@ height and margins, and appear in flat, Physical, and print/PDF previews.
 The existing **Index page** template remains available for typed entries.
 
 Choose **Sudoku** under **Content → Template** to generate 1–6 puzzles per
-selected page. **Generate unique puzzles per page** gives pages different
-puzzles; **Copy page … puzzles to selection** intentionally copies the focused
-page's puzzles. Increasing board count preserves each page's existing puzzles.
+selected page. **Generate puzzles** gives each page different puzzles.
+**Copy puzzles** copies the current page's puzzles to the selected pages.
+Increasing board count preserves each page's existing puzzles.
 Every puzzle has a unique solution and fits within its page's margins.
 
 Difficulty is saved per page: **Easy** uses single-candidate cells, **Medium**

@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Keyboard, Layers, ListChecks, MousePointerClick } from "lucide-react"
+import { ArrowRight, Layers, ListChecks } from "lucide-react"
 import {
   type KeyboardEvent,
   memo,
@@ -15,8 +15,11 @@ import {
 
 import { ChangedMarker } from "@/components/form-controls"
 import { PageSvg } from "@/components/notebook-page"
+import { PageInputError } from "@/components/page-input-error"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { useDesktop } from "@/components/use-desktop"
 import { getFoldedSheetSides } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { patternLabels, templateLabels } from "@/lib/page-labels"
@@ -43,96 +46,43 @@ type SelectionGesture = {
 
 type SelectPages = (pages: number[], focusedPage?: number) => void
 
-function useWideLayout() {
-  const query = "(min-width: 64rem)"
-  const [wide, setWide] = useState(
-    () => typeof window !== "undefined" && window.matchMedia(query).matches,
-  )
-  useEffect(() => {
-    const media = window.matchMedia(query)
-    const update = () => setWide(media.matches)
-    media.addEventListener("change", update)
-    update()
-    return () => media.removeEventListener("change", update)
-  }, [])
-  return wide
-}
-
 const quickSelectionLabels = { all: "All", odd: "Odd", even: "Even" } as const
 
-/** The line under the field: the error, or how many pages the entry selects. */
-function rangeMessage(result: ReturnType<typeof parsePageSelection>) {
-  if (result.error) return result.error
-  const count = result.pages?.length ?? 0
-  return `${count} ${count === 1 ? "page" : "pages"} in this selection`
-}
-
-const RANGE_HELP = "Use ranges, all, odd, or even. Logical page numbers."
-
 function PageRangeSelection({
-  document,
-  wide,
+  totalPages,
   onSelect,
 }: {
-  document: NotebookDocument
-  wide: boolean
+  totalPages: number
   onSelect: SelectPages
 }) {
   const id = useId()
-  const [rangeInput, setRangeInput] = useState("")
-  const [rangeSubmitted, setRangeSubmitted] = useState(false)
-  const result = useMemo(
-    () => parsePageSelection(rangeInput, document.totalPages),
-    [rangeInput, document.totalPages],
-  )
-  const showRangeResult = Boolean(rangeInput.trim()) || rangeSubmitted
+  const [range, setRange] = useState("")
+  const [validation, setValidation] = useState<"blur" | "submit" | null>(null)
+  const error = validation ? parsePageSelection(range, totalPages).error : null
+
+  function select(input: string) {
+    const result = parsePageSelection(input, totalPages)
+    setValidation(result.error ? "submit" : null)
+    if (result.pages) onSelect(result.pages)
+  }
 
   return (
-    <div className="grid gap-1.5">
-      <div className="flex gap-2 lg:flex-col">
-        <form
-          className="relative min-w-0 flex-1"
-          onSubmit={(event) => {
-            event.preventDefault()
-            setRangeSubmitted(true)
-            if (result.pages) onSelect(result.pages)
-          }}
-        >
-          <label htmlFor={`${id}-range`} className="sr-only">
-            Select pages
-          </label>
-          <MousePointerClick
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-soft"
-          />
-          <Input
-            id={`${id}-range`}
-            className="pl-8"
-            placeholder={wide ? "Select pages: 3–16, odd, all" : "3–16, odd, all"}
-            enterKeyHint="go"
-            title={RANGE_HELP}
-            value={rangeInput}
-            aria-invalid={showRangeResult && Boolean(result.error)}
-            aria-describedby={`${id}-range-help`}
-            onChange={(event) => {
-              setRangeInput(event.target.value)
-              setRangeSubmitted(false)
-            }}
-          />
-        </form>
-        <fieldset className="flex shrink-0 gap-1.5" aria-label="Quick page selection">
+    <div className="grid min-w-0 gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <label className="text-xs font-medium" htmlFor={id}>
+          Page range
+        </label>
+        <fieldset className="flex gap-1" aria-label="Quick page selection">
           {(["all", "odd", "even"] as const).map((value) => (
             <Button
               key={value}
               variant="sunk"
               size="xs"
-              className="px-3 lg:flex-1"
-              title={`Select ${value} pages`}
+              className="h-8 px-2 lg:px-1.5"
+              aria-label={`Select ${value} pages`}
               onClick={() => {
-                setRangeInput(value)
-                setRangeSubmitted(true)
-                const selection = parsePageSelection(value, document.totalPages)
-                if (selection.pages) onSelect(selection.pages)
+                setRange(value)
+                select(value)
               }}
             >
               {quickSelectionLabels[value]}
@@ -140,17 +90,48 @@ function PageRangeSelection({
           ))}
         </fieldset>
       </div>
-      <p
-        id={`${id}-range-help`}
-        className={
-          showRangeResult
-            ? `text-xs ${result.error ? "text-destructive" : "text-ink-soft"}`
-            : "sr-only"
-        }
-        aria-live="polite"
+      <form
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          select(range)
+        }}
       >
-        {showRangeResult ? rangeMessage(result) : RANGE_HELP}
-      </p>
+        <Input
+          id={id}
+          required
+          placeholder="3–16, 21–24"
+          enterKeyHint="go"
+          value={range}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onFocus={() => setValidation(null)}
+          onBlur={() => {
+            if (range.trim() && !validation) setValidation("blur")
+          }}
+          onChange={(event) => {
+            setRange(event.target.value)
+            setValidation(null)
+          }}
+        />
+        <PageInputError
+          inputId={id}
+          message={error ? `Check the page range. ${error.replace("; check", ". Check")}` : null}
+          submitted={validation === "submit"}
+          className="col-span-full row-start-2 min-w-0 [&:has([id])]:mt-1.5"
+        />
+        <Button
+          type="submit"
+          variant="outline"
+          size="icon"
+          className="col-start-2 row-start-1"
+          aria-label="Select pages"
+          title="Select pages"
+        >
+          <ArrowRight aria-hidden="true" />
+        </Button>
+      </form>
     </div>
   )
 }
@@ -260,7 +241,7 @@ function pageNumberClassName(current: boolean, selected: boolean) {
   return cn(
     "flex h-4 min-w-4 items-center justify-center rounded-full px-1.5 text-xs leading-3.5 tabular-nums",
     current
-      ? "bg-ink font-semibold text-field"
+      ? "bg-primary font-semibold text-primary-foreground"
       : selected
         ? "font-semibold text-ink"
         : "text-ink-soft",
@@ -280,23 +261,13 @@ function ThumbnailCheckbox({
   onSelectPage: (page: number, gesture: SelectionGesture) => void
 }) {
   return (
-    <label
-      className="absolute top-0 flex size-7 cursor-pointer items-center justify-center"
+    <Checkbox
+      className="absolute top-0 size-6 cursor-pointer bg-card shadow-segment"
       style={{ left: inset }}
-    >
-      <input
-        type="checkbox"
-        className="peer size-3.5 cursor-pointer appearance-none rounded-sm border border-border-strong bg-field outline-none checked:border-ink checked:bg-ink focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-1"
-        checked={selected}
-        onChange={() => onSelectPage(page, { toggle: true })}
-        aria-label={`Select page ${page}`}
-      />
-      <Check
-        aria-hidden="true"
-        strokeWidth={3}
-        className="pointer-events-none absolute size-2.5 text-field opacity-0 peer-checked:opacity-100"
-      />
-    </label>
+      checked={selected}
+      onCheckedChange={() => onSelectPage(page, { toggle: true })}
+      aria-label={`Select page ${page}`}
+    />
   )
 }
 
@@ -348,9 +319,9 @@ const PageThumbnail = memo(function PageThumbnail({
             logicalPage={page}
             paperColor={settings.previewPaperColor}
             showPunchHoles={document.punchHolePages.has(page)}
-            className="block h-full w-full rounded-[2px]"
+            className="block h-full w-full rounded-xs"
           />
-          <span className="page-thumb-frame pointer-events-none absolute inset-0 rounded-[2px]" />
+          <span className="page-thumb-frame pointer-events-none absolute inset-0 rounded-xs" />
           {overrideCount > 0 && <ChangedMarker className="absolute right-1 bottom-1" />}
         </span>
         <span className={pageNumberClassName(current, selected)} aria-hidden="true">
@@ -812,7 +783,7 @@ function useSelectionGestures({
 export function PageNavigator(props: PageNavigatorProps) {
   const { settings, document, currentPage, selectedPages, editingDefaults, onSelectionChange } =
     props
-  const wide = useWideLayout()
+  const wide = useDesktop()
   const [touchSelection, setTouchSelection] = useState(false)
   const groups = useMemo(
     () => signatureGroups(settings.binding, document),
@@ -829,20 +800,35 @@ export function PageNavigator(props: PageNavigatorProps) {
   })
 
   const shortcutHelp = touchSelection
-    ? "Tap pages or checkboxes. At least one page stays selected."
-    : "Shift selects a range. Ctrl/⌘ toggles. Arrows navigate; Space toggles."
+    ? "Select pages with the checkboxes. Keep at least one page selected."
+    : "Use arrows to move and Space to select. Hold Shift to select a range."
+
+  const defaults = (
+    <Button
+      variant="outline"
+      className="lg:w-full justify-start gap-2 px-2.5 lg:h-9 lg:border-transparent lg:bg-transparent lg:px-2"
+      aria-pressed={editingDefaults}
+      title="Edit the values that every page uses"
+      onClick={props.onEditDefaults}
+    >
+      <Layers aria-hidden="true" />
+      <span className="flex-1 text-left">Edit defaults</span>
+      <span className="hidden font-normal text-ink-soft lg:inline">all pages</span>
+    </Button>
+  )
 
   return (
     <section className="page-navigator flex h-full min-h-0 min-w-0 flex-col" aria-label="Pages">
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 px-4 lg:h-11">
-        <h2 className="text-base font-semibold lg:text-[13px]">
+        <h2 tabIndex={-1} className="mr-auto text-sm font-semibold">
           Pages{" "}
           <span className="font-normal text-ink-soft tabular-nums">{document.totalPages}</span>
         </h2>
+        {!wide && defaults}
         <Button
           variant="outline"
           size="sm"
-          className="lg:w-7 lg:border-transparent lg:bg-transparent lg:px-0"
+          className="w-11 lg:w-7 lg:border-transparent lg:bg-transparent lg:px-0"
           title={
             touchSelection
               ? "Done selecting: pages select one at a time"
@@ -852,26 +838,13 @@ export function PageNavigator(props: PageNavigatorProps) {
           onClick={() => setTouchSelection(!touchSelection)}
         >
           <ListChecks aria-hidden="true" />
-          <span className="lg:sr-only">Select multiple</span>
+          <span className="sr-only">Select multiple</span>
         </Button>
       </div>
-      <div className="shrink-0 px-4 pb-3">
-        <PageRangeSelection document={document} wide={wide} onSelect={selectPages} />
+      <div className="shrink-0 px-4 pb-2">
+        <PageRangeSelection totalPages={document.totalPages} onSelect={selectPages} />
       </div>
-      <div className="shrink-0 px-4 pb-3 lg:px-2 lg:pb-2">
-        <Button
-          variant="outline"
-          className="w-full justify-start gap-2 px-2.5 lg:h-9 lg:border-transparent lg:bg-transparent lg:px-2"
-          aria-pressed={editingDefaults}
-          title="Edit the values that every page uses"
-          onClick={props.onEditDefaults}
-        >
-          <Layers aria-hidden="true" />
-          <span className="flex-1 text-left">Notebook defaults</span>
-          <span className="font-normal text-ink-soft">all pages</span>
-          <ChevronRight aria-hidden="true" className="text-ink-soft lg:hidden" />
-        </Button>
-      </div>
+      {wide && <div className="shrink-0 px-2 pb-2">{defaults}</div>}
       <PagePreviewList
         {...props}
         groups={groups}
@@ -880,16 +853,13 @@ export function PageNavigator(props: PageNavigatorProps) {
         onSelectPage={onSelectPage}
         onSelectGroup={onSelectGroup}
       />
-      <div className="page-navigator-footer flex h-8 shrink-0 items-center justify-between gap-2 border-t px-4 text-xs text-ink-soft max-lg:sr-only">
+      <div className="page-navigator-footer shrink-0 space-y-1 border-t px-4 py-2 text-xs text-muted-foreground max-lg:sr-only">
         <p className="page-selection-status truncate" aria-live="polite">
           {editingDefaults
             ? "Editing notebook defaults"
             : `${selectedPages.length} ${selectedPages.length === 1 ? "page" : "pages"} selected`}
         </p>
-        <span className="inline-flex shrink-0 cursor-help" title={shortcutHelp}>
-          <Keyboard aria-hidden="true" className="size-3.5" />
-          <span className="sr-only">{shortcutHelp}</span>
-        </span>
+        <p>{shortcutHelp}</p>
       </div>
     </section>
   )

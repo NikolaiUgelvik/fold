@@ -5,3 +5,8 @@ dist
 *.local
 Dockerfile
 .dockerignore
+
+.next
+next-env.d.ts
+.fallow
+*.fig

@@ -3,6 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react"
 
 import { artworkBoundsFor, updatePlacements } from "@/components/artwork-editing"
 import type { ArtworkEditorProps } from "@/components/artwork-editor"
+import { FieldFeedback } from "@/components/form-controls"
 import { Button } from "@/components/ui/button"
 import {
   type Artwork,
@@ -16,7 +17,7 @@ import { cn } from "@/lib/utils"
 
 function importError(file: File, reason: unknown) {
   const message = reason instanceof Error ? reason.message : "Could not load this image."
-  return `${file.name}: ${message}`
+  return `Could not import ${file.name}. ${message}. Try another image.`
 }
 
 function collectImportedArtwork(
@@ -126,7 +127,8 @@ export function useArtworkImport(
   return {
     fileId,
     inputRef,
-    label: editingDefaults ? "Import shared artwork" : `Import artwork for page ${currentPage}`,
+    label: "Import artwork",
+    describedBy: error ? `${fileId}-hint ${fileId}-error` : `${fileId}-hint`,
     hintId: `${fileId}-hint`,
     disabled: uploading || !hasRoom,
     uploading,
@@ -153,7 +155,8 @@ function ArtworkFileInput({
       multiple
       disabled={importer.disabled}
       aria-label={importer.label}
-      aria-describedby={importer.hintId}
+      aria-describedby={importer.describedBy}
+      aria-invalid={Boolean(importer.error)}
       tabIndex={hidden ? -1 : undefined}
       aria-hidden={hidden || undefined}
       className={className}
@@ -172,7 +175,7 @@ export function ArtworkDropZone({ importer }: { importer: ReturnType<typeof useA
     <div
       data-slot="artwork-drop-zone"
       data-disabled={importer.disabled || undefined}
-      className="artwork-drop-zone relative flex min-h-14 items-center justify-center gap-2 rounded-md border border-dashed border-border-strong bg-card px-3 py-2 text-foreground focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring/40 hover:bg-muted data-[disabled]:opacity-50"
+      className="artwork-drop-zone relative flex min-h-14 items-center justify-center gap-2 rounded-md border border-dashed border-input has-aria-invalid:border-destructive bg-card px-3 py-2 text-foreground focus-within:border-foreground focus-within:ring-2 focus-within:ring-ring hover:bg-muted data-[disabled]:opacity-50"
     >
       <ImagePlus aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       <span aria-hidden="true" className="grid text-xs leading-4">
@@ -204,7 +207,8 @@ export function ArtworkImportButton({
         size="xs"
         disabled={importer.disabled}
         aria-label={importer.label}
-        aria-describedby={importer.hintId}
+        aria-describedby={importer.describedBy}
+        aria-invalid={Boolean(importer.error)}
         title={importer.label}
         onClick={() => importer.inputRef.current?.click()}
       >
@@ -229,16 +233,10 @@ export function ArtworkImportStatus({
 }) {
   return (
     <>
-      {importer.uploading && (
-        <p role="status" className={cn("text-xs text-muted-foreground", className)}>
-          Importing artwork…
-        </p>
-      )}
-      {importer.error && (
-        <p role="alert" className={cn("text-xs text-destructive", className)}>
-          {importer.error}
-        </p>
-      )}
+      <div aria-live="polite" className={cn("text-xs text-muted-foreground", className)}>
+        {importer.uploading && "Importing artwork…"}
+      </div>
+      <FieldFeedback id={`${importer.fileId}-error`} error={importer.error} />
     </>
   )
 }

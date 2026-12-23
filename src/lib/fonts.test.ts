@@ -5,11 +5,11 @@ import test from "node:test"
 
 test("self-hosts page-number fonts", () => {
   const css = readFileSync(new URL("../fonts.css", import.meta.url), "utf8")
-  const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8")
+  const layout = readFileSync(new URL("../app/layout.tsx", import.meta.url), "utf8")
   const files = [...css.matchAll(/url\((\/fonts\/[^)]+)\)/g)].map(([, file]) => file)
 
   assert.match(css, /font-family: ["']Pinyon Script["']/)
-  assert.doesNotMatch(html + css, /fonts\.(?:googleapis|gstatic)\.com/)
+  assert.doesNotMatch(layout + css, /fonts\.(?:googleapis|gstatic)\.com/)
   const ranges = [...css.matchAll(/unicode-range:\s*([^;]+);/g)].map(([, range]) => range)
   assert.deepEqual(new Set(ranges), new Set(["U+20-7e"]))
   assert.ok(files.length > 0)

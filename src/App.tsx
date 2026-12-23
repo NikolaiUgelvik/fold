@@ -1,4 +1,4 @@
-import { BookOpen, Settings2, SlidersHorizontal } from "lucide-react"
+import { BookOpen, CircleAlert, Settings2, SlidersHorizontal } from "lucide-react"
 import {
   type CSSProperties,
   type FocusEvent,
@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { createPortal } from "react-dom"
 import { BookSetup } from "@/components/book-setup"
 import { PageNavigator } from "@/components/page-navigator"
 import { PageProperties } from "@/components/page-properties"
@@ -18,6 +19,9 @@ import { Preview } from "@/components/preview"
 import { PrintDocument } from "@/components/print-document"
 import { PrintPreparation } from "@/components/print-preparation"
 import { ProjectsPanel } from "@/components/projects"
+import { Alert } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { useDesktop } from "@/components/use-desktop"
 import { usePageSelection } from "@/components/use-page-selection"
 import { WorkspaceDialog } from "@/components/workspace-dialog"
 import { WorkspaceHeader, type WorkspaceView } from "@/components/workspace-header"
@@ -145,7 +149,7 @@ function SheetHandle({
 }: {
   value: number
   onChange: (value: number) => void
-  gridRef: RefObject<HTMLDivElement | null>
+  gridRef: RefObject<HTMLElement | null>
 }) {
   function resize(event: PointerEvent<HTMLDivElement>) {
     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
@@ -184,24 +188,33 @@ function WorkspaceNotice({
   error,
   recovery,
   onDismiss,
+  gridRef,
 }: {
   error: string
   recovery: string
   onDismiss: () => void
+  gridRef: RefObject<HTMLElement | null>
 }) {
-  if (error)
-    return (
-      <p role="alert" className="workspace-notice text-destructive">
-        {error}
-      </p>
-    )
-  if (!recovery) return null
+  function dismiss() {
+    onDismiss()
+    gridRef.current?.focus()
+  }
   return (
-    <div className="workspace-notice">
-      <p role="status">{recovery}</p>
-      <button type="button" onClick={onDismiss}>
-        Dismiss
-      </button>
+    <div aria-live="polite">
+      {(error || recovery) && (
+        <Alert
+          variant={error ? "destructive" : "default"}
+          className="flex items-center gap-3 rounded-none border-x-0 border-t-0 px-4 py-1 text-xs"
+        >
+          {error && <CircleAlert aria-hidden="true" className="shrink-0" />}
+          <p>{error || recovery}</p>
+          {!error && (
+            <Button variant="ghost" size="sm" onClick={dismiss}>
+              Dismiss
+            </Button>
+          )}
+        </Alert>
+      )}
     </div>
   )
 }
@@ -233,6 +246,8 @@ function historyHandlers(workspace: ReturnType<typeof useWorkspace>, modal: bool
       if (!modal && isTextEntry(event.target)) workspace.beginEdit()
     },
     undoShortcut(event: KeyboardEvent) {
+      // Confirmation dialogs render in a portal, but key events still reach the editor.
+      if (event.target instanceof Element && event.target.closest('[role="alertdialog"]')) return
       const action = modal ? null : historyAction(event)
       if (!action) return
       event.preventDefault()
@@ -295,6 +310,38 @@ function WorkspaceDialogs({
   )
 }
 
+/** Keep the tab sequence in visual order when Pages moves below the preview. */
+function WorkspaceGrid({
+  desktop,
+  navigatorPanel,
+  preview,
+  gridRef,
+  children,
+}: {
+  desktop: boolean
+  navigatorPanel: ReactNode
+  preview: ReactNode
+  gridRef: RefObject<HTMLElement | null>
+  children: ReactNode
+}) {
+  const [sheetHeight, setSheetHeight] = useState(48)
+  return (
+    <main
+      id="main-content"
+      tabIndex={-1}
+      ref={gridRef}
+      className="workspace-grid"
+      style={{ "--sheet-height": `${sheetHeight}%` } as CSSProperties}
+    >
+      {desktop && navigatorPanel}
+      {preview}
+      {!desktop && <SheetHandle value={sheetHeight} onChange={setSheetHeight} gridRef={gridRef} />}
+      {!desktop && navigatorPanel}
+      {children}
+    </main>
+  )
+}
+
 function App() {
   const workspace = useWorkspace()
   const { settings } = workspace
@@ -302,15 +349,15 @@ function App() {
   const selection = usePageSelection(notebook.totalPages)
   const printing = usePrintExport(settings, notebook)
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("edit")
-  const [sheetHeight, setSheetHeight] = useState(48)
   const [view, setView] = useState<WorkspaceView>("page")
   const [physicalPreviewSupported] = useState(() =>
     Boolean(window.document.createElement("canvas").getContext("webgl2")),
   )
-  const gridRef = useRef<HTMLDivElement>(null)
+  const gridRef = useRef<HTMLElement>(null)
+  const desktop = useDesktop()
   const [dialog, setDialog] = useState<Dialog>(null)
   const [previewPunchGuide, setPreviewPunchGuide] = useState(false)
-  const [noticeDismissed, setNoticeDismissed] = useState(false)
+  const [recovery, setRecovery] = useState(workspace.recoveryNotice)
   const modal = isModal(dialog)
   const {
     artworkSelection,
@@ -318,6 +365,14 @@ function App() {
     artworkAspectRatioLocked,
     setArtworkAspectRatioLocked,
   } = selection
+
+  function switchPanel(panel: MobilePanel) {
+    setMobilePanel(panel)
+    // The panel comes before the navigation buttons in the tab sequence.
+    requestAnimationFrame(() => {
+      gridRef.current?.querySelector<HTMLElement>(`[data-panel="${panel}"] h2`)?.focus()
+    })
+  }
 
   function selectPages(pages: number[], currentPage: number) {
     workspace.endEdit()
@@ -332,12 +387,9 @@ function App() {
     workspace.open(next)
     selectPages([1], 1)
     setDialog(null)
-    setNoticeDismissed(true)
+    setRecovery("")
   }
-  function openSetup() {
-    if (window.matchMedia("(min-width: 64rem)").matches) setDialog("setup")
-    else setMobilePanel("setup")
-  }
+
   function changeView(next: WorkspaceView) {
     setPreviewPunchGuide(false)
     setView(next)
@@ -348,8 +400,26 @@ function App() {
   }
   const { focusEdit, undoShortcut } = historyHandlers(workspace, modal)
 
+  const navigatorPanel = (
+    <div data-panel="pages" className="navigator-panel workspace-sheet">
+      <PageNavigator
+        settings={settings}
+        document={notebook}
+        currentPage={selection.currentPage}
+        selectedPages={selection.pages}
+        editingDefaults={selection.editingDefaults}
+        onSelectionChange={selectPages}
+        onEditDefaults={() => {
+          workspace.endEdit()
+          selection.editDefaults()
+          switchPanel("edit")
+        }}
+      />
+    </div>
+  )
   const setup = (
     <BookSetup
+      onClose={dialog === "setup" ? closeDialog : undefined}
       settings={settings}
       document={notebook}
       onSettingsChange={workspace.updateSettings}
@@ -375,7 +445,7 @@ function App() {
           onViewChange={changeView}
           physicalPreviewSupported={physicalPreviewSupported}
           notebookSummary={`${notebook.pageName} ${bindingSummary[settings.binding]}, ${notebook.totalPages} pages`}
-          onSetup={openSetup}
+          onSetup={() => setDialog("setup")}
           canUndo={workspace.canUndo}
           canRedo={workspace.canRedo}
           onUndo={workspace.undo}
@@ -385,49 +455,36 @@ function App() {
         />
         <WorkspaceNotice
           error={workspace.storageError}
-          recovery={noticeDismissed ? "" : workspace.recoveryNotice}
-          onDismiss={() => setNoticeDismissed(true)}
+          recovery={recovery}
+          onDismiss={() => setRecovery("")}
+          gridRef={gridRef}
         />
-        <div
-          ref={gridRef}
-          className="workspace-grid"
-          style={{ "--sheet-height": `${sheetHeight}%` } as CSSProperties}
+        <WorkspaceGrid
+          desktop={desktop}
+          navigatorPanel={navigatorPanel}
+          gridRef={gridRef}
+          preview={
+            <div className="preview-panel">
+              <Preview
+                settings={settings}
+                document={notebook}
+                currentPage={selection.currentPage}
+                onCurrentPageChange={(page) => selectPages([page], page)}
+                previewPunchGuide={previewPunchGuide}
+                onPreviewPunchGuideChange={setPreviewPunchGuide}
+                artworkSelection={artworkSelection}
+                onArtworkSelectionChange={setArtworkSelection}
+                artworkAspectRatioLocked={artworkAspectRatioLocked}
+                editingDefaults={selection.editingDefaults}
+                onSettingsChange={workspace.updateSettings}
+                view={view}
+                onViewChange={setView}
+                physicalPreviewSupported={physicalPreviewSupported}
+              />
+            </div>
+          }
         >
-          <div className="navigator-panel workspace-sheet">
-            <PageNavigator
-              settings={settings}
-              document={notebook}
-              currentPage={selection.currentPage}
-              selectedPages={selection.pages}
-              editingDefaults={selection.editingDefaults}
-              onSelectionChange={selectPages}
-              onEditDefaults={() => {
-                workspace.endEdit()
-                selection.editDefaults()
-                setMobilePanel("edit")
-              }}
-            />
-          </div>
-          <div className="preview-panel">
-            <Preview
-              settings={settings}
-              document={notebook}
-              currentPage={selection.currentPage}
-              onCurrentPageChange={(page) => selectPages([page], page)}
-              previewPunchGuide={previewPunchGuide}
-              onPreviewPunchGuideChange={setPreviewPunchGuide}
-              artworkSelection={artworkSelection}
-              onArtworkSelectionChange={setArtworkSelection}
-              artworkAspectRatioLocked={artworkAspectRatioLocked}
-              editingDefaults={selection.editingDefaults}
-              onSettingsChange={workspace.updateSettings}
-              view={view}
-              onViewChange={setView}
-              physicalPreviewSupported={physicalPreviewSupported}
-            />
-          </div>
-          <SheetHandle value={sheetHeight} onChange={setSheetHeight} gridRef={gridRef} />
-          <div className="inspector-panel workspace-sheet">
+          <div data-panel="edit" className="inspector-panel workspace-sheet">
             <PageProperties
               settings={settings}
               currentPage={selection.currentPage}
@@ -441,9 +498,13 @@ function App() {
               onArtworkAspectRatioLockChange={setArtworkAspectRatioLocked}
             />
           </div>
-          {mobilePanel === "setup" && <div className="setup-panel workspace-sheet">{setup}</div>}
-        </div>
-        <MobileNavigation active={mobilePanel} onChange={setMobilePanel} />
+          {!desktop && mobilePanel === "setup" && dialog !== "setup" && (
+            <div data-panel="setup" className="setup-panel workspace-sheet">
+              {setup}
+            </div>
+          )}
+        </WorkspaceGrid>
+        <MobileNavigation active={mobilePanel} onChange={switchPanel} />
         <WorkspaceDialogs
           dialog={dialog}
           setup={setup}
@@ -455,7 +516,8 @@ function App() {
           onClose={closeDialog}
         />
       </section>
-      {printing.snapshot && <PrintDocument {...printing.snapshot} />}
+      {/* Keep physical sheets outside the scrollable editor and the modal portal. */}
+      {printing.snapshot && createPortal(<PrintDocument {...printing.snapshot} />, document.body)}
     </>
   )
 }

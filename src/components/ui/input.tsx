@@ -1,14 +1,15 @@
+import { Input as InputPrimitive } from "@base-ui/react/input"
 import type * as React from "react"
 
 import { cn } from "@/lib/utils"
 
 /** Field look shared by inputs, selects and composite fields (Field fill, Line border, radius 6). */
 const fieldBoxClassName =
-  "rounded-md border border-input bg-card text-foreground shadow-none transition-input outline-none focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
+  "rounded-md border border-input bg-card text-foreground shadow-none transition-input outline-none focus-visible:border-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20"
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
-    <input
+    <InputPrimitive
       type={type}
       data-slot="input"
       className={cn(

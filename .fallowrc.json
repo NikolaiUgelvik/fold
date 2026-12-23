@@ -3,7 +3,7 @@
   "includeEntryExports": true,
   "typeAware": {
     "enabled": true,
-    "projects": ["tsconfig.app.json", "tsconfig.node.json"],
+    "projects": ["tsconfig.json"],
     "require": "complete"
   },
   "duplicates": {
@@ -49,5 +49,13 @@
     "misconfigured-dependency-overrides": "error",
     "security-sink": "error",
     "policy-violation": "error"
-  }
+  },
+  "framework": [
+    {
+      "name": "node-test",
+      "enablers": ["@types/node"],
+      "entryPoints": ["src/**/*.test.ts", "src/**/*.test.tsx"],
+      "entryPointRole": "test"
+    }
+  ]
 }

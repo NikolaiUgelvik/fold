@@ -13,7 +13,7 @@ function FoldMark() {
     <svg
       viewBox="0 0 22 22"
       aria-hidden="true"
-      className="size-6 shrink-0 rounded-[5px] bg-mark lg:size-[22px]"
+      className="size-6 shrink-0 rounded-md bg-mark text-mark-foreground lg:size-5.5"
     >
       <path
         d="M6.5 5 H12.5 L15.5 8 V17 H6.5 Z M12.5 5 V8 H15.5"
@@ -27,7 +27,7 @@ function FoldMark() {
 }
 
 function Divider() {
-  return <span aria-hidden="true" className="hidden h-5 w-px shrink-0 bg-line lg:block" />
+  return <span aria-hidden="true" className="hidden h-5 w-px shrink-0 border-l lg:block" />
 }
 
 export function WorkspaceHeader({
@@ -64,33 +64,37 @@ export function WorkspaceHeader({
   onPrint: () => void
 }) {
   return (
-    <header className="workspace-header flex h-13 shrink-0 items-center gap-1 border-b bg-background px-3 text-foreground lg:grid lg:h-12 lg:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] lg:gap-4">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="flex shrink-0 items-center gap-2 lg:pl-1">
+    <header className="workspace-header flex h-13 shrink-0 items-center gap-1 border-b bg-background px-2 text-foreground sm:px-3 lg:grid lg:h-12 lg:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] lg:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
+        <div className="flex shrink-0 items-center lg:pl-1">
           <FoldMark />
-          <h1 className="sr-only text-base leading-5 font-bold lg:not-sr-only">Fold</h1>
         </div>
+        <h1 className="sr-only text-base leading-5 font-bold lg:not-sr-only">Fold</h1>
         <Divider />
-        <div className="flex min-w-0 flex-1 flex-col pl-1.5 lg:flex-row lg:items-center lg:gap-3 lg:pl-0">
-          <label htmlFor="workspace-name" className="sr-only">
+        <div className="min-w-0 flex-1">
+          <label
+            htmlFor="workspace-name"
+            className="block px-1 text-xs leading-3.5 text-muted-foreground"
+          >
             Project name
           </label>
           <Input
             id="workspace-name"
             value={name}
             maxLength={PROJECT_NAME_MAX}
-            className="h-7 max-w-full min-w-0 truncate border-transparent field-sizing-content lg:w-auto bg-transparent px-1 font-semibold shadow-none hover:border-input focus-visible:border-ring lg:h-8 lg:max-w-60 lg:text-[13px]"
+            className="h-7 min-w-0 truncate bg-card px-1 py-0 font-semibold lg:h-6"
             onChange={(event) => onNameChange(event.target.value)}
           />
-          <p
-            className="flex shrink-0 items-center gap-1 px-1 text-xs leading-3.5 text-muted-foreground lg:px-0 lg:leading-4"
-            role="status"
-          >
-            {saved && <Check aria-hidden="true" className="hidden size-3.25 lg:block" />}
-            <span className="xl:hidden">{saved ? "Saved" : saveStatus}</span>
-            <span className="hidden xl:inline">{saveStatus}</span>
-          </p>
         </div>
+        <p
+          className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+          role="status"
+          aria-live="polite"
+        >
+          {saved && <Check aria-hidden="true" className="hidden size-3.5 sm:block" />}
+          <span className="max-sm:sr-only xl:hidden">{saved ? "Saved" : saveStatus}</span>
+          <span className="hidden xl:inline">{saveStatus}</span>
+        </p>
       </div>
       <div className="hidden lg:block">
         <SegmentedControl
@@ -116,10 +120,30 @@ export function WorkspaceHeader({
           </span>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-1 lg:justify-end">
+      <div className="flex shrink-0 items-center gap-1">
+        <Button
+          aria-label="Print / PDF"
+          aria-haspopup="dialog"
+          className="w-9 sm:w-11 lg:w-auto"
+          onClick={onPrint}
+        >
+          <Printer className="size-4.5 lg:size-4" aria-hidden="true" />
+          <span className="hidden lg:inline">Print / PDF</span>
+        </Button>
         <Button
           variant="outline"
-          className="hidden max-w-60 lg:inline-flex"
+          aria-label="Open projects"
+          aria-haspopup="dialog"
+          className="w-9 sm:w-11 lg:w-auto"
+          onClick={onProjects}
+        >
+          <FolderOpen className="size-4.5 lg:size-4" aria-hidden="true" />
+          <span className="hidden lg:inline">Projects</span>
+        </Button>
+        <Button
+          variant="outline"
+          className="hidden max-w-52 lg:inline-flex xl:max-w-60"
+          aria-haspopup="dialog"
           aria-label={`Notebook setup: ${notebookSummary}`}
           title={`Notebook setup: ${notebookSummary}`}
           onClick={onSetup}
@@ -131,35 +155,24 @@ export function WorkspaceHeader({
         <Button
           variant="ghost"
           size="icon"
+          className="max-sm:w-8"
           aria-label="Undo"
           title="Undo (Ctrl/Cmd+Z)"
           disabled={!canUndo}
           onClick={onUndo}
         >
-          <Undo2 className="size-4.5 lg:size-4" />
+          <Undo2 aria-hidden="true" className="size-4.5 lg:size-4" />
         </Button>
         <Button
           variant="ghost"
           size="icon"
+          className="max-sm:w-8"
           aria-label="Redo"
           title="Redo (Ctrl/Cmd+Shift+Z)"
           disabled={!canRedo}
           onClick={onRedo}
         >
-          <Redo2 className="size-4.5 lg:size-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          aria-label="Projects"
-          className="w-11 lg:w-auto"
-          onClick={onProjects}
-        >
-          <FolderOpen className="size-4.5 lg:size-4" aria-hidden="true" />
-          <span className="hidden lg:inline">Projects</span>
-        </Button>
-        <Button aria-label="Print / PDF" className="w-11 lg:w-auto" onClick={onPrint}>
-          <Printer className="size-4.5 lg:size-4" aria-hidden="true" />
-          <span className="hidden lg:inline">Print / PDF</span>
+          <Redo2 aria-hidden="true" className="size-4.5 lg:size-4" />
         </Button>
       </div>
     </header>

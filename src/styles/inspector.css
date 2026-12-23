@@ -14,13 +14,24 @@
   @apply grid min-w-0 gap-0.5;
 }
 .inspector-title {
-  @apply text-[15px] leading-5 font-semibold text-foreground;
+  @apply text-base leading-5 font-semibold text-foreground;
 }
 .inspector-summary {
   @apply text-xs leading-4 text-muted-foreground;
 }
 .inspector-body {
   @apply min-h-0 flex-1 overflow-y-auto overscroll-contain;
+}
+
+/* Short mobile sheets need one scroll area for the header, controls and footer. */
+@media (max-width: 63.999rem) {
+  .page-inspector,
+  .inspector-tabs {
+    @apply h-auto min-h-full;
+  }
+  .inspector-body {
+    @apply flex-auto overflow-visible;
+  }
 }
 
 /* Section: 12/600 title, top border, 8 px between rows. */

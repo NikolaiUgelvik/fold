@@ -1,27 +1,34 @@
-import { Copy, Dices, Info, RotateCcw } from "lucide-react"
+import { CircleAlert, Copy, Dices, Info } from "lucide-react"
 import {
   type ComponentProps,
   createContext,
   type ReactNode,
   useContext,
   useId,
+  useRef,
   useState,
 } from "react"
 
 import { ArtworkEditor, type ArtworkEditorProps } from "@/components/artwork-editor"
+import { ConfirmAction } from "@/components/confirm-action"
 import {
   ChangedMarker,
+  ChangeStatus,
   CheckboxField,
   ColorField,
-  Field,
+  FieldFeedback,
   type FieldMetadata,
-  HelpTip,
+  isChanged,
   NumberField,
+  PropertyField,
   SelectControl,
 } from "@/components/form-controls"
+import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { fieldBoxClassName, Input } from "@/components/ui/input"
+import { FieldGroup } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { SegmentedControl, TabBar, TabBarTrigger, Tabs, TabsContent } from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
 import { isPageNumberTextSupported, numberFonts } from "@/lib/font-loading"
 import {
   changeSelectedTemplate,
@@ -141,7 +148,6 @@ function useAppearanceField<Key extends AppearanceKey>(key: Key) {
   }
 }
 
-/** Inspector section: 12/600 title with an optional help icon or action, and a top border. */
 function Section({
   title,
   help,
@@ -157,10 +163,10 @@ function Section({
     <section className="inspector-section">
       <div className="inspector-section-header">
         <h3 className="inspector-section-title">{title}</h3>
-        {help && <HelpTip text={help} />}
         <span className="flex-1" />
         {aside}
       </div>
+      {help && <Note>{help}</Note>}
       {children}
     </section>
   )
@@ -187,23 +193,25 @@ function PropertyRow({
   trailing?: ReactNode
 }) {
   return (
-    <div className="inspector-row" data-changed={changed || undefined}>
-      <div className="inspector-row-label">
-        {changed && <ChangedMarker />}
-        <span
-          className={cn(
-            "min-w-0 flex-1 text-xs leading-4",
-            changed ? "font-semibold text-foreground" : "text-muted-foreground",
-          )}
-        >
-          {label}
-          {mixed && <span className="block text-muted-foreground font-normal">Mixed</span>}
-        </span>
-        {help && <HelpTip text={help} />}
-        {trailing}
+    <>
+      <div className="inspector-row" data-changed={changed || undefined}>
+        <div className="inspector-row-label">
+          {changed && <ChangedMarker />}
+          <span
+            className={cn(
+              "min-w-0 flex-1 text-xs leading-4",
+              changed ? "font-semibold text-foreground" : "text-muted-foreground",
+            )}
+          >
+            {label}
+            {mixed && <span className="block text-muted-foreground font-normal">Mixed</span>}
+          </span>
+          {trailing}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">{children}</div>
       </div>
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">{children}</div>
-    </div>
+      {help && <Note>{help}</Note>}
+    </>
   )
 }
 
@@ -220,7 +228,7 @@ function NumberSettingField({
   hint?: string
 }) {
   const field = useAppearanceField(setting)
-  return <NumberField {...props} hintDisplay="help" {...field} />
+  return <NumberField {...props} {...field} />
 }
 
 function ColorSettingField({
@@ -254,14 +262,7 @@ function SelectSettingField<Key extends StringSettingKey>({
   const id = useId()
   const { value, state, onReset, onChange } = useAppearanceField(setting)
   return (
-    <Field
-      label={label}
-      htmlFor={id}
-      hint={hint}
-      hintDisplay="help"
-      state={state}
-      onReset={onReset}
-    >
+    <PropertyField label={label} htmlFor={id} hint={hint} state={state} onReset={onReset}>
       <SelectControl
         id={id}
         value={value}
@@ -269,7 +270,7 @@ function SelectSettingField<Key extends StringSettingKey>({
         ariaDescribedBy={hint ? `${id}-hint` : undefined}
         onChange={(next) => onChange(next as ResolvedPageAppearance[Key])}
       />
-    </Field>
+    </PropertyField>
   )
 }
 
@@ -527,49 +528,69 @@ function StyleTab({ templatesSuppressStyle }: { templatesSuppressStyle: boolean 
 function NumberVisibilityField() {
   const { value, state, onReset, onChange } = useAppearanceField("numberVisible")
   return (
-    <Field label="Numbers" htmlFor="numbered-pages" state={state} onReset={onReset}>
+    <PropertyField label="Numbers" htmlFor="numbered-pages" state={state} onReset={onReset}>
       <SelectControl
         id="numbered-pages"
         value={value === undefined ? undefined : value ? "shown" : "hidden"}
         onChange={(next) => onChange(next === "shown")}
         options={{ shown: "Shown", hidden: "Hidden" }}
       />
-    </Field>
+    </PropertyField>
   )
 }
 
 function PageNumberTextField() {
   const { value, state, onReset, onChange } = useAppearanceField("pageNumberText")
+  const [draft, setDraft] = useState<{ text: string; previous?: string; invalid?: boolean } | null>(
+    null,
+  )
+  const current = draft?.previous === value ? draft : null
+  const error = current?.invalid
+    ? "Displayed number must use English letters, digits, spaces or punctuation."
+    : undefined
   return (
-    <Field
-      label="Displayed"
+    <PropertyField
+      label="Displayed number"
       htmlFor="displayed-page-number"
       state={state}
       onReset={onReset}
-      hintDisplay="help"
-      hint="Displayed number: up to 24 English letters, numbers, spaces, or punctuation. Editing applies the same text to every selected page. Clear or reset to restore each page’s automatic number."
+      hint="Use up to 24 English letters, digits, spaces or punctuation. All selected pages get the same text. Clear the field to restore automatic numbers."
     >
       <Input
         id="displayed-page-number"
-        value={value ?? ""}
+        value={current?.text ?? value ?? ""}
         placeholder={value === undefined ? "Mixed" : "Automatic"}
         maxLength={24}
-        aria-describedby="displayed-page-number-hint"
+        aria-invalid={Boolean(error)}
+        aria-describedby="displayed-page-number-hint displayed-page-number-error"
         onChange={(event) => {
           const text = event.target.value
-          if (!isPageNumberTextSupported(text)) return
-          if (text) onChange(text)
-          else onReset?.()
+          if (!text || !isPageNumberTextSupported(text)) {
+            setDraft({ text, previous: value })
+            return
+          }
+          setDraft(null)
+          onChange(text)
+        }}
+        onBlur={() => {
+          if (!current) return
+          if (current.text) {
+            setDraft({ ...current, invalid: true })
+          } else {
+            setDraft(null)
+            onReset?.()
+          }
         }}
       />
-    </Field>
+      <FieldFeedback id="displayed-page-number-error" error={error} />
+    </PropertyField>
   )
 }
 
 function NumberFontField() {
   const { value, state, onReset, onChange } = useAppearanceField("numberFont")
   return (
-    <Field label="Font" htmlFor="number-font" state={state} onReset={onReset}>
+    <PropertyField label="Font" htmlFor="number-font" state={state} onReset={onReset}>
       <SelectControl
         id="number-font"
         ariaLabel="Page number font"
@@ -580,16 +601,9 @@ function NumberFontField() {
         optionStyle={(fontFamily) => ({ fontFamily })}
         onChange={onChange}
       />
-    </Field>
+    </PropertyField>
   )
 }
-
-function isChanged(state: FieldMetadata["state"]) {
-  return state === "custom" || state === "mixed"
-}
-
-const resetButtonClassName =
-  "relative inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none after:absolute after:-inset-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background lg:size-6 lg:after:-inset-1"
 
 /** Bold and Italic: two separate overrides shown as one "Style" row of toggle buttons. */
 function NumberStyleRow() {
@@ -624,35 +638,13 @@ function NumberStyleRow() {
           {glyph}
         </Button>
       ))}
-      {toggles.map(({ label, field }) =>
-        field.state === "mixed" || field.state === "custom" ? (
-          <span key={`${label}-status`} className="sr-only">
-            {label}{" "}
-            {field.state === "mixed"
-              ? "changed on some selected pages"
-              : "changed from notebook default"}
+      {toggles.map(({ label, field }) => (
+        <ChangeStatus key={label} label={label} state={field.state} onReset={field.onReset}>
+          <span aria-hidden="true" className="text-xs font-semibold">
+            {label === "Bold" ? "B" : "I"}
           </span>
-        ) : null,
-      )}
-      <span className="flex-1" />
-      {toggles.map(({ label, field }) =>
-        field.onReset ? (
-          <button
-            key={`${label}-reset`}
-            type="button"
-            data-slot="field-reset"
-            className={resetButtonClassName}
-            aria-label={`Reset ${label} to notebook defaults`}
-            title={`Reset ${label.toLowerCase()} to notebook default`}
-            onClick={field.onReset}
-          >
-            <span aria-hidden="true" className="text-xs font-semibold">
-              {label === "Bold" ? "B" : "I"}
-            </span>
-            <RotateCcw aria-hidden="true" className="size-3" />
-          </button>
-        ) : null,
-      )}
+        </ChangeStatus>
+      ))}
     </PropertyRow>
   )
 }
@@ -784,6 +776,7 @@ function ContentTextField({
     value: value ?? "",
     placeholder: value === undefined ? "Mixed" : placeholder,
     maxLength,
+    "aria-describedby": `${id}-hint`,
     onChange: (event: { target: { value: string } }) =>
       onSettingsChange(
         "customPages",
@@ -793,25 +786,18 @@ function ContentTextField({
       ),
   }
   return (
-    <Field
+    <PropertyField
       label={label}
       htmlFor={id}
       layout={multiline ? "stack" : "row"}
-      hint={multiline ? "Use one entry per line. Put a | before its page number." : undefined}
+      hint={
+        multiline
+          ? "Use one entry per line. Put a | before its page number."
+          : `Up to ${maxLength} characters.`
+      }
     >
-      {multiline ? (
-        <textarea
-          {...inputProps}
-          aria-describedby={`${id}-hint`}
-          className={cn(
-            fieldBoxClassName,
-            "min-h-32 w-full resize-y px-2 py-1.5 text-base placeholder:text-muted-foreground lg:text-xs",
-          )}
-        />
-      ) : (
-        <Input {...inputProps} />
-      )}
-    </Field>
+      {multiline ? <Textarea {...inputProps} /> : <Input {...inputProps} />}
+    </PropertyField>
   )
 }
 
@@ -849,17 +835,13 @@ function SudokuControls({
     const content = settings.customPages[page]
     return content?.type === variant ? String(content.boards.length) : undefined
   })
-  const generationHelp = `Generation creates different ${noun} for each selected page. ${
-    variant === "sudoku"
-      ? `Copy uses the focused page’s ${noun}, count, and difficulty on every selected page.`
-      : "Copy uses the chosen page’s boards, count, and difficulty on every selected page — puzzles are solved, solutions are copied as is."
-  }`
+  const generationHelp = `Generate different ${noun} for each selected page. This replaces the current boards. Sudoku pages hide the pattern and border.`
   return (
     <>
       <PropertyRow
         label="Difficulty"
         mixed={difficulty === undefined}
-        help={`Easy uses single-candidate cells. Medium also requires finding a digit’s only possible position in a row, column, or box. Hard needs techniques beyond those singles. Changing difficulty replaces every selected page’s ${noun} while keeping its own board count.`}
+        help={`A change in difficulty replaces the ${noun} on each selected page. The number of boards stays the same.`}
       >
         <SegmentedControl
           ariaLabel="Difficulty"
@@ -871,15 +853,10 @@ function SudokuControls({
           }}
         />
       </PropertyRow>
-      <Field
+      <PropertyField
         label="Boards per page"
         htmlFor="sudoku-board-count"
-        hintDisplay="help"
-        hint={
-          variant === "sudoku"
-            ? `Each 9×9 puzzle has a unique solution and fits within its page’s margins. Changing board count retains each page’s own remaining ${noun} and generates only additional boards.`
-            : "Choosing this template on a Sudoku page replaces its puzzles with their solutions. Each solution is the unique completion of its puzzle and fits within its page’s margins. Changing board count retains each page’s own remaining solutions and generates only additional boards."
-        }
+        hint="Each puzzle has one solution. Increase the count to add new boards. Reduce it to remove the last boards."
       >
         <SelectControl
           id="sudoku-board-count"
@@ -888,7 +865,10 @@ function SudokuControls({
           ariaDescribedBy="sudoku-board-count-hint"
           onChange={(value) => onEdit({ type: "count", count: Number(value) })}
         />
-      </Field>
+      </PropertyField>
+      <p className="text-xs leading-4 text-muted-foreground" id={helpId}>
+        {generationHelp}
+      </p>
       <Button
         type="button"
         variant="outline"
@@ -897,7 +877,7 @@ function SudokuControls({
         onClick={() => onEdit({ type: "generate" })}
       >
         <Dices aria-hidden="true" />
-        Generate unique {noun} per page
+        Generate {noun}
       </Button>
       <SudokuCopyControls
         settings={settings}
@@ -908,14 +888,6 @@ function SudokuControls({
         helpId={helpId}
         onEdit={onEdit}
       />
-      <p className="flex items-start gap-1.5 text-xs leading-4 text-muted-foreground">
-        <span className="min-w-0 flex-1">
-          {variant === "sudoku"
-            ? "Each puzzle has one solution. Pattern and border are hidden on Sudoku pages."
-            : "Each solution completes its puzzle. Pattern and border are hidden on these pages."}
-        </span>
-        <HelpTip text={generationHelp} id={helpId} />
-      </p>
     </>
   )
 }
@@ -936,20 +908,23 @@ function SudokuCopyControls({
 }) {
   const sourcePage = selectedPages.includes(currentPage) ? currentPage : selectedPages[0]
   if (variant === "sudoku") {
-    const single = selectedPages.length <= 1
+    if (selectedPages.length <= 1) return <Note>Select more pages to copy puzzles to them.</Note>
     return (
-      <Button
-        type="button"
-        variant="outline"
-        className={wideButtonClassName}
-        disabled={single}
-        title={single ? "Select more than one page to copy puzzles to them." : undefined}
-        aria-describedby={helpId}
-        onClick={() => onEdit({ type: "copy", sourcePage })}
-      >
-        <Copy aria-hidden="true" />
-        Copy page {displayedPage(settings, sourcePage)} {noun} to selection
-      </Button>
+      <>
+        <Note>
+          Copy puzzles from page {displayedPage(settings, sourcePage)} to all selected pages.
+        </Note>
+        <Button
+          type="button"
+          variant="outline"
+          className={wideButtonClassName}
+          aria-describedby={helpId}
+          onClick={() => onEdit({ type: "copy", sourcePage })}
+        >
+          <Copy aria-hidden="true" />
+          Copy {noun}
+        </Button>
+      </>
     )
   }
   const sourceCandidates = Object.keys(settings.customPages)
@@ -964,22 +939,27 @@ function SudokuCopyControls({
     .sort((a, b) => a - b)
   if (sourceCandidates.length === 0) return null
   return (
-    <Field label="Copy solutions from" htmlFor="sudoku-solution-source">
+    <PropertyField label="Copy solutions from" htmlFor="sudoku-solution-source">
       <SelectControl
         id="sudoku-solution-source"
-        value={String(sourceCandidates[0])}
-        options={Object.fromEntries(
-          sourceCandidates.map((page) => [String(page), `Page ${displayedPage(settings, page)}`]),
-        )}
+        value=""
+        options={{
+          ...Object.fromEntries(
+            sourceCandidates.map((page) => [String(page), `Page ${displayedPage(settings, page)}`]),
+          ),
+          "": "Choose a page",
+        }}
         ariaDescribedBy={helpId}
-        onChange={(value) => onEdit({ type: "copy", sourcePage: Number(value) })}
+        onChange={(value) => {
+          if (value) onEdit({ type: "copy", sourcePage: Number(value) })
+        }}
       />
-    </Field>
+    </PropertyField>
   )
 }
 
 const templateHelp =
-  "Title, index, and Sudoku templates replace the pattern and border. Title templates hide page numbers by default; appearance overrides are retained."
+  "Title, index and Sudoku templates hide the pattern and border. Title pages also hide automatic page numbers."
 
 /** Notes and fields for the chosen template. */
 function TemplateFields({
@@ -1004,7 +984,7 @@ function TemplateFields({
         </Note>
       )}
       {template === "title" && (
-        <>
+        <FieldGroup className="gap-2">
           <ContentTextField
             {...props}
             template="title"
@@ -1021,10 +1001,10 @@ function TemplateFields({
             maxLength={60}
             placeholder="Name or date"
           />
-        </>
+        </FieldGroup>
       )}
       {template === "index" && (
-        <>
+        <FieldGroup className="gap-2">
           <ContentTextField
             {...props}
             template="index"
@@ -1040,7 +1020,7 @@ function TemplateFields({
             multiline
             placeholder={"Projects | 4\nNotes | 12"}
           />
-        </>
+        </FieldGroup>
       )}
       {(template === "sudoku" || template === "sudoku-solution") && (
         <SudokuControls {...props} variant={template} onEdit={onSudokuEdit} />
@@ -1052,6 +1032,7 @@ function TemplateFields({
 function PageTab(props: PagePropertiesProps) {
   const { settings, selectedPages, editingDefaults, onSettingsChange } = props
   const [error, setError] = useState("")
+  const [pending, setPending] = useState<PageTemplate | null>(null)
   const template = selectionValue(
     selectedPages,
     (page) => settings.customPages[page]?.type ?? "default",
@@ -1061,9 +1042,25 @@ function PageTab(props: PagePropertiesProps) {
       const customPages = change()
       onSettingsChange("customPages", customPages)
       setError("")
+      setPending(null)
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not generate puzzles. Try again.")
     }
+  }
+  function changeTemplate(next: PageTemplate) {
+    applyContentChange(() => changeSelectedTemplate(settings.customPages, selectedPages, next))
+  }
+  function requestTemplate(next: PageTemplate) {
+    const hasText = selectedPages.some((page) => {
+      const content = settings.customPages[page]
+      if (!content || content.type === next) return false
+      if (content.type === "title") return content.title || content.subtitle
+      if (content.type === "index") return content.title !== "Index" || content.entries
+      return false
+    })
+    setError("")
+    if (hasText) setPending(next)
+    else changeTemplate(next)
   }
   return (
     <TabsContent value="page" className="mt-0">
@@ -1075,22 +1072,14 @@ function PageTab(props: PagePropertiesProps) {
           </Note>
         ) : (
           <>
-            <Field label="Template" htmlFor="page-template">
+            <PropertyField label="Template" htmlFor="page-template">
               <SelectControl
                 id="page-template"
                 value={template}
                 options={templateLabels}
-                onChange={(value) =>
-                  applyContentChange(() =>
-                    changeSelectedTemplate(
-                      settings.customPages,
-                      selectedPages,
-                      value as PageTemplate,
-                    ),
-                  )
-                }
+                onChange={(value) => requestTemplate(value as PageTemplate)}
               />
-            </Field>
+            </PropertyField>
             <TemplateFields
               {...props}
               template={template}
@@ -1100,10 +1089,27 @@ function PageTab(props: PagePropertiesProps) {
                 )
               }
             />
-            {error && (
-              <p role="alert" className="text-xs leading-4 text-destructive">
-                {error}
-              </p>
+            <div aria-live="polite">
+              {error && !pending && (
+                <Alert variant="destructive" className="text-xs leading-4">
+                  <CircleAlert aria-hidden="true" />
+                  {error}
+                </Alert>
+              )}
+            </div>
+            {pending && (
+              <ConfirmAction
+                title="Replace page text?"
+                description={`Changing the template to ${templateLabels[pending]} removes text from the selected pages.`}
+                keepLabel="Keep text"
+                confirmLabel="Change template"
+                error={error}
+                onConfirm={() => changeTemplate(pending)}
+                onClose={() => {
+                  setPending(null)
+                  setError("")
+                }}
+              />
             )}
           </>
         )}
@@ -1169,6 +1175,8 @@ function selectionSummary(
 export function PageProperties(props: PagePropertiesProps): ReactNode {
   const [activeTab, setActiveTab] = useState<"style" | "layout" | "page">("style")
   const resetHintId = useId()
+  const [confirmReset, setConfirmReset] = useState(false)
+  const heading = useRef<HTMLHeadingElement>(null)
   const { settings, selectedPages, editingDefaults, pageSize, onSettingsChange } = props
   const appearances = editingDefaults
     ? [{ ...settings, numberVisible: settings.numberVisibility !== "none", pageNumberText: "" }]
@@ -1196,18 +1204,23 @@ export function PageProperties(props: PagePropertiesProps): ReactNode {
         >
           <div className="inspector-header">
             <div className="inspector-target">
-              <h2 className="inspector-title">{title}</h2>
+              <h2 className="inspector-title" tabIndex={-1} ref={heading}>
+                {title}
+              </h2>
               <p className="inspector-summary" title={summary}>
                 {summary}
               </p>
             </div>
-            <TabBar>
+            <TabBar aria-label="Page properties">
               <TabBarTrigger value="style">Style</TabBarTrigger>
               <TabBarTrigger value="layout">Layout</TabBarTrigger>
               <TabBarTrigger value="page">Content</TabBarTrigger>
             </TabBar>
           </div>
-          <div className="inspector-body">
+          <div
+            className="inspector-body"
+            key={editingDefaults ? "defaults" : selectedPages.join(",")}
+          >
             <StyleTab templatesSuppressStyle={templatesSuppressStyle} />
             <LayoutTab pageSize={pageSize} templatesSuppressStyle={templatesSuppressStyle} />
             <PageTab {...props} />
@@ -1233,15 +1246,27 @@ export function PageProperties(props: PagePropertiesProps): ReactNode {
               disabled={!hasOverrides}
               aria-describedby={resetHintId}
               title="Reset every appearance value of the selected pages to the notebook defaults"
-              onClick={() =>
-                onSettingsChange(
-                  "pageAppearanceOverrides",
-                  resetSelectedAppearance(settings.pageAppearanceOverrides, selectedPages),
-                )
-              }
+              onClick={() => setConfirmReset(true)}
             >
               Reset all
             </Button>
+            {confirmReset && (
+              <ConfirmAction
+                title="Reset page settings?"
+                description="Restore the notebook defaults for all selected pages. This removes custom styles, layout and page numbers. Templates and artwork stay the same."
+                keepLabel="Keep settings"
+                confirmLabel="Reset settings"
+                fallbackFocus={heading}
+                onClose={() => setConfirmReset(false)}
+                onConfirm={() => {
+                  onSettingsChange(
+                    "pageAppearanceOverrides",
+                    resetSelectedAppearance(settings.pageAppearanceOverrides, selectedPages),
+                  )
+                  setConfirmReset(false)
+                }}
+              />
+            )}
             <span id={resetHintId} className="sr-only">
               Resets every appearance property of the selected pages, including numbering, to the
               notebook defaults. Templates and content are kept.

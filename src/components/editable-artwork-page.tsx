@@ -13,6 +13,7 @@ import {
   updatePlacements,
 } from "@/components/artwork-editing"
 import type { ArtworkEditorProps, ArtworkSelection } from "@/components/artwork-editor"
+import { ConfirmArtworkDeletion } from "@/components/confirm-action"
 import { PageSvg } from "@/components/notebook-page"
 import {
   type ArtworkBounds,
@@ -32,7 +33,7 @@ export type EditableArtworkPageProps = ComponentProps<typeof PageSvg> &
     | "onArtworkSelectionChange"
     | "artworkAspectRatioLocked"
     | "onSettingsChange"
-  > & { interactive: boolean }
+  > & { interactive: boolean; pixelsPerMm: number }
 
 type Gesture = {
   settings: Settings
@@ -118,6 +119,58 @@ function gestureCommitPlacement(gesture: Gesture, clientX: number, clientY: numb
   return next
 }
 
+function placeImage(
+  settings: Settings,
+  page: number,
+  selection: NonNullable<ArtworkSelection>,
+  next: ArtworkPlacement,
+) {
+  return updatePlacements(settings.artwork, page, selection.global, (images) =>
+    images.map((image) => (image.id === selection.id ? next : image)),
+  )
+}
+
+function imageRotation(image: ResolvedArtwork) {
+  return `rotate(${image.rotation} ${image.x + image.width / 2} ${image.y + image.height / 2})`
+}
+
+function artworkLabel(image: ResolvedArtwork, page: number) {
+  const scope = image.global ? "shared on every page" : `page ${page}`
+  return `${image.asset.name}, ${scope} artwork`
+}
+
+function SelectionOutline({
+  bounds,
+  selectedImage,
+}: {
+  bounds: ArtworkBounds
+  selectedImage: ResolvedArtwork
+}) {
+  return (
+    <>
+      <rect
+        {...bounds}
+        fill="none"
+        stroke="var(--mark-foreground)"
+        strokeWidth={1}
+        strokeDasharray="3 3"
+        vectorEffect="non-scaling-stroke"
+      />
+      <rect
+        x={selectedImage.x}
+        y={selectedImage.y}
+        width={selectedImage.width}
+        height={selectedImage.height}
+        transform={imageRotation(selectedImage)}
+        fill="none"
+        stroke="var(--mark-foreground)"
+        strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+      />
+    </>
+  )
+}
+
 export function EditableArtworkPage({
   editingDefaults,
   artworkSelection,
@@ -125,39 +178,37 @@ export function EditableArtworkPage({
   artworkAspectRatioLocked,
   onSettingsChange,
   interactive,
+  pixelsPerMm,
   ...pageProps
 }: EditableArtworkPageProps) {
   const { settings, logicalPage } = pageProps
   const instructionsId = useId()
+  const wrapper = useRef<HTMLElement>(null)
+  const [deleting, setDeleting] = useState<ResolvedArtwork | null>(null)
   const overlay = useRef<SVGSVGElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const [transient, setTransient] = useState<Gesture | null>(null)
-  const draft = isGestureCurrent(
+  const shownSettings = isGestureCurrent(
     transient,
     settings,
     artworkSelection,
     editingDefaults,
     interactive,
   )
-    ? transient
-    : null
-  const shownSettings = draft
     ? {
         ...settings,
-        artwork: updatePlacements(settings.artwork, logicalPage, draft.selection.global, (images) =>
-          images.map((image) => (image.id === draft.selection.id ? draft.placement : image)),
-        ),
+        artwork: placeImage(settings, logicalPage, transient.selection, transient.placement),
       }
     : settings
   const surface = createPageSurface(shownSettings, logicalPage, [], false)
   const bounds = surface.artworkBounds
   const { pageSize } = surface.metrics
-  const selectedImage = surface.images.find(
-    (image) =>
-      artworkSelection &&
-      image.id === artworkSelection.id &&
-      image.global === artworkSelection.global &&
-      (!editingDefaults || image.global),
+  // SVG coordinates use millimeters. Allow one extra pixel for rounding at the 24 px target minimum.
+  const target = 25 / (pixelsPerMm || 1)
+  const handle = Math.max(4, target)
+  const editableImages = surface.images.filter((image) => !editingDefaults || image.global)
+  const selectedImage = editableImages.find(
+    (image) => image.id === artworkSelection?.id && image.global === artworkSelection.global,
   )
 
   function cancelGesture() {
@@ -214,12 +265,7 @@ export function EditableArtworkPage({
     if (!isGestureCurrent(current, settings, artworkSelection, editingDefaults, interactive)) return
     const next = gestureCommitPlacement(current, event.clientX, event.clientY)
     if (!next) return
-    onSettingsChange(
-      "artwork",
-      updatePlacements(settings.artwork, logicalPage, current.selection.global, (images) =>
-        images.map((image) => (image.id === current.selection.id ? next : image)),
-      ),
-    )
+    onSettingsChange("artwork", placeImage(settings, logicalPage, current.selection, next))
   }
 
   function keyboardEdit(
@@ -231,6 +277,7 @@ export function EditableArtworkPage({
       case "Escape":
         event.preventDefault()
         cancelGesture()
+        if (resizing) wrapper.current?.focus()
         onArtworkSelectionChange(null)
         return
       case "Enter":
@@ -242,15 +289,7 @@ export function EditableArtworkPage({
       case "Backspace":
         event.preventDefault()
         cancelGesture()
-        onSettingsChange(
-          "artwork",
-          pruneArtwork(
-            updatePlacements(settings.artwork, logicalPage, image.global, (items) =>
-              items.filter((item) => item.id !== image.id),
-            ),
-          ),
-        )
-        onArtworkSelectionChange(null)
+        setDeleting(image)
         return
     }
     const next = keyboardArtworkPlacement(image, bounds, event, resizing, artworkAspectRatioLocked)
@@ -258,26 +297,37 @@ export function EditableArtworkPage({
     event.preventDefault()
     cancelGesture()
     onArtworkSelectionChange({ id: image.id, global: image.global })
+    onSettingsChange("artwork", placeImage(settings, logicalPage, image, next))
+  }
+
+  function removeArtwork(image: ResolvedArtwork) {
     onSettingsChange(
       "artwork",
-      updatePlacements(settings.artwork, logicalPage, image.global, (items) =>
-        items.map((item) => (item.id === image.id ? next : item)),
+      pruneArtwork(
+        updatePlacements(settings.artwork, logicalPage, image.global, (items) =>
+          items.filter((item) => item.id !== image.id),
+        ),
       ),
     )
+    onArtworkSelectionChange(null)
+    setDeleting(null)
   }
 
   return (
-    <div
-      className="relative h-full w-full"
+    <section
+      ref={wrapper}
+      aria-label={`Page ${logicalPage}`}
+      tabIndex={-1}
+      className="relative h-full w-full focus-visible:outline-2 focus-visible:outline-mark"
       onPointerDown={() => {
-        if (interactive) {
+        if (interactive && !deleting) {
           cancelGesture()
           onArtworkSelectionChange(null)
         }
       }}
     >
       <PageSvg {...pageProps} settings={shownSettings} />
-      {interactive && surface.images.length > 0 && (
+      {interactive && editableImages.length > 0 && (
         <svg
           ref={overlay}
           viewBox={`0 0 ${pageSize.width} ${pageSize.height}`}
@@ -291,75 +341,59 @@ export function EditableArtworkPage({
         >
           <title>Artwork controls for page {logicalPage}</title>
           <desc id={instructionsId}>
-            Select artwork with Enter or Space. Arrow keys move one millimeter; hold Shift for ten.
-            The resize handle uses arrow keys to resize. Delete removes artwork. Escape cancels a
-            drag or clears selection. Shared artwork changes on every page.
+            Select artwork with Enter or Space. Arrow keys move one millimeter. Hold Shift for ten.
+            The resize handle uses arrow keys to resize. Delete asks you to confirm removal. Escape
+            cancels a drag or clears selection. Shared artwork changes on every page.
           </desc>
-          {selectedImage && (
-            <>
-              <rect
-                {...bounds}
-                fill="none"
-                stroke="var(--ink-soft)"
-                strokeWidth={1}
-                strokeDasharray="3 3"
-                vectorEffect="non-scaling-stroke"
+          {selectedImage && <SelectionOutline bounds={bounds} selectedImage={selectedImage} />}
+          {editableImages.map((image) => (
+            <foreignObject
+              key={`${image.global}:${image.id}`}
+              x={image.x - Math.max(0, target - image.width) / 2}
+              y={image.y - Math.max(0, target - image.height) / 2}
+              width={Math.max(image.width, target)}
+              height={Math.max(image.height, target)}
+              transform={imageRotation(image)}
+            >
+              <button
+                type="button"
+                aria-label={artworkLabel(image, logicalPage)}
+                aria-pressed={selectedImage === image}
+                aria-describedby={instructionsId}
+                className="block h-full w-full border border-transparent bg-transparent p-0 artwork-handle"
+                style={{
+                  pointerEvents: "all",
+                  cursor: "move",
+                  touchAction: "none",
+                }}
+                onClick={() => onArtworkSelectionChange({ id: image.id, global: image.global })}
+                onPointerDown={(event) => beginGesture(event, image, "move")}
+                onKeyDown={(event) => keyboardEdit(event, image, false)}
               />
-              <rect
-                x={selectedImage.x}
-                y={selectedImage.y}
-                width={selectedImage.width}
-                height={selectedImage.height}
-                transform={`rotate(${selectedImage.rotation} ${selectedImage.x + selectedImage.width / 2} ${selectedImage.y + selectedImage.height / 2})`}
-                fill="none"
-                stroke="var(--ink)"
-                strokeWidth={2}
-                vectorEffect="non-scaling-stroke"
-              />
-            </>
-          )}
-          {surface.images
-            .filter((image) => !editingDefaults || image.global)
-            .map((image) => (
-              <foreignObject
-                key={`${image.global}:${image.id}`}
-                x={image.x}
-                y={image.y}
-                width={image.width}
-                height={image.height}
-                transform={`rotate(${image.rotation} ${image.x + image.width / 2} ${image.y + image.height / 2})`}
-              >
-                <button
-                  type="button"
-                  aria-label={`${image.asset.name}, ${image.global ? "shared on every page" : `page ${logicalPage}`} artwork`}
-                  aria-pressed={selectedImage === image}
-                  aria-describedby={instructionsId}
-                  className="block h-full w-full border border-transparent bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
-                  style={{
-                    pointerEvents: "all",
-                    cursor: "move",
-                    touchAction: "none",
-                  }}
-                  onClick={() => onArtworkSelectionChange({ id: image.id, global: image.global })}
-                  onPointerDown={(event) => beginGesture(event, image, "move")}
-                  onKeyDown={(event) => keyboardEdit(event, image, false)}
-                />
-              </foreignObject>
-            ))}
+            </foreignObject>
+          ))}
           {selectedImage && (
             <>
               <foreignObject
-                x={selectedImage.x + selectedImage.width - 2}
-                y={selectedImage.y + selectedImage.height - 2}
-                width={4}
-                height={4}
-                transform={`rotate(${selectedImage.rotation} ${selectedImage.x + selectedImage.width / 2} ${selectedImage.y + selectedImage.height / 2})`}
+                x={
+                  selectedImage.x +
+                  selectedImage.width -
+                  Math.min(handle / 2, selectedImage.width / 4)
+                }
+                y={
+                  selectedImage.y +
+                  selectedImage.height -
+                  Math.min(handle / 2, selectedImage.height / 4)
+                }
+                width={handle}
+                height={handle}
+                transform={imageRotation(selectedImage)}
               >
                 <button
                   type="button"
                   aria-label={`Resize ${selectedImage.asset.name}`}
                   aria-describedby={instructionsId}
-                  className="block h-full w-full border-0 bg-transparent p-0 focus-visible:outline-[0.5px] focus-visible:outline-ink"
+                  className="block h-full w-full border-0 bg-transparent p-0 artwork-handle"
                   style={{ pointerEvents: "all", cursor: "nwse-resize", touchAction: "none" }}
                   onPointerDown={(event) => beginGesture(event, selectedImage, "resize")}
                   onKeyDown={(event) => keyboardEdit(event, selectedImage, true)}
@@ -370,9 +404,9 @@ export function EditableArtworkPage({
                 y={selectedImage.y + selectedImage.height - 1.3}
                 width={2.6}
                 height={2.6}
-                transform={`rotate(${selectedImage.rotation} ${selectedImage.x + selectedImage.width / 2} ${selectedImage.y + selectedImage.height / 2})`}
+                transform={imageRotation(selectedImage)}
                 fill="var(--mark)"
-                stroke="var(--ink)"
+                stroke="var(--mark-foreground)"
                 strokeWidth={1.5}
                 vectorEffect="non-scaling-stroke"
               />
@@ -380,6 +414,15 @@ export function EditableArtworkPage({
           )}
         </svg>
       )}
-    </div>
+      {deleting && (
+        <ConfirmArtworkDeletion
+          name={deleting.asset.name}
+          global={deleting.global}
+          fallbackFocus={wrapper}
+          onConfirm={() => removeArtwork(deleting)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </section>
   )
 }

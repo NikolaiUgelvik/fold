@@ -1,11 +1,15 @@
 /* App shell: top bar, workspace grid, mobile navigation and sheet. */
 
+.skip-link {
+  @apply sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:not-sr-only focus:rounded-md focus:bg-background focus:p-3;
+}
+
 .editor-app {
   display: flex;
   height: 100svh;
   min-height: 0;
   flex-direction: column;
-  overflow: hidden;
+  overflow: auto;
   background: var(--surface);
 }
 
@@ -17,10 +21,10 @@
 .workspace-grid {
   display: grid;
   flex: 1;
-  min-height: 0;
+  min-height: 17rem;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 20px minmax(0, var(--sheet-height));
+  grid-template-rows: minmax(0, 1fr) 24px minmax(0, min(var(--sheet-height), calc(100% - 9rem)));
   grid-template-areas:
     "canvas"
     "handle"
@@ -46,10 +50,10 @@
   background: var(--surface);
 }
 .navigator-panel {
-  overflow: hidden;
+  overflow-y: auto;
 }
 
-/* Drag handle on top of the bottom sheet. 20 px drawn, 44 px hit area. */
+/* Drag handle on top of the bottom sheet. 24 px drawn, 44 px hit area. */
 .mobile-sheet-handle {
   position: relative;
   z-index: 1;
@@ -127,27 +131,9 @@
   outline-offset: -2px;
 }
 
-.workspace-notice {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--mark-soft);
-  padding: 6px 16px;
-  color: var(--ink);
-  font-size: 12px;
-  line-height: 16px;
-}
-.workspace-notice button {
-  min-height: 44px;
-  font-weight: 600;
-  text-decoration: underline;
-}
-
 @media (min-width: 64rem) {
   .workspace-grid {
+    min-height: 0;
     grid-template-columns: 248px minmax(0, 1fr) 320px;
     grid-template-rows: minmax(0, 1fr);
     grid-template-areas: "rail canvas inspector";
@@ -167,9 +153,6 @@
   .mobile-sheet-handle,
   .setup-panel {
     display: none;
-  }
-  .workspace-notice button {
-    min-height: 32px;
   }
 }
 

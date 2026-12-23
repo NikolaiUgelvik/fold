@@ -1,4 +1,4 @@
-import { Maximize, Minus, Plus, RotateCcw, RotateCw } from "lucide-react"
+import { Maximize, Minus, Plus, RotateCcw, RotateCw, SlidersHorizontal, X } from "lucide-react"
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -20,6 +20,16 @@ import {
   TextRunAtlas,
 } from "@/components/physical-page-art"
 import { PillButton, PillDivider } from "@/components/preview-pill"
+import { Alert } from "@/components/ui/alert"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
+import { useDesktop } from "@/components/use-desktop"
 import { loadArtworkImage } from "@/lib/artwork-assets"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { createPageSurface, type PageSurface } from "@/lib/page-surface"
@@ -592,7 +602,7 @@ type RendererState = {
   imageTextures: Map<string, THREE.Texture>
   updateOpening: (openingDegrees: number) => void
   refit: (openingRange?: readonly [number, number], resetView?: boolean) => void
-  rotateCamera: (angle: number) => void
+  rotateCamera: (angle: number, vertical?: boolean) => void
   zoomCamera: (inward: boolean) => void
   resetCamera: () => void
   cancelTurn: () => boolean
@@ -771,35 +781,37 @@ function PreviewControls({
   onAnimateTurnsChange: (animated: boolean) => void
 }) {
   const materialSelectId = useId()
-  return (
+  const animateId = useId()
+  const desktop = useDesktop()
+  const controls = (
     <>
       <fieldset className="preview-pill-group preview-camera-controls" aria-label="Camera controls">
         <PillButton
           aria-label="Rotate camera left"
           onClick={() => rendererStateRef.current?.rotateCamera(CAMERA_ROTATION_STEP)}
         >
-          <RotateCcw />
+          <RotateCcw aria-hidden="true" />
         </PillButton>
         <PillButton
           aria-label="Rotate camera right"
           onClick={() => rendererStateRef.current?.rotateCamera(-CAMERA_ROTATION_STEP)}
         >
-          <RotateCw />
+          <RotateCw aria-hidden="true" />
         </PillButton>
         <PillButton
           aria-label="Zoom out"
           onClick={() => rendererStateRef.current?.zoomCamera(false)}
         >
-          <Minus />
+          <Minus aria-hidden="true" />
         </PillButton>
         <PillButton aria-label="Zoom in" onClick={() => rendererStateRef.current?.zoomCamera(true)}>
-          <Plus />
+          <Plus aria-hidden="true" />
         </PillButton>
         <PillButton
           aria-label="Reset camera"
           onClick={() => rendererStateRef.current?.resetCamera()}
         >
-          <Maximize />
+          <Maximize aria-hidden="true" />
         </PillButton>
       </fieldset>
       <PillDivider />
@@ -807,7 +819,7 @@ function PreviewControls({
         className="preview-pill-group preview-physical-controls"
         aria-label="Physical preview controls"
       >
-        <div className="flex h-11 items-center gap-1.5 rounded-md bg-white/12 pl-2.5 text-sm text-mat-ink lg:h-8 lg:text-xs">
+        <div className="flex h-11 items-center gap-1.5 pl-2 text-sm text-toolbar-foreground lg:h-8 lg:text-xs">
           <label htmlFor={materialSelectId}>Material</label>
           <SelectControl
             value={materialPreset}
@@ -815,11 +827,11 @@ function PreviewControls({
             options={materialPresetOptions}
             id={materialSelectId}
             ariaLabel="Material Preset"
-            className="preview-pill-select w-auto border-0 bg-transparent pl-0 font-semibold text-primary-foreground lg:h-8 [&_option]:bg-card [&_option]:font-normal [&_option]:text-foreground"
+            className="w-auto bg-card font-semibold text-foreground"
           />
         </div>
         <PillDivider />
-        <label className="flex h-11 items-center gap-2.5 px-2 text-sm text-mat-ink lg:h-8 lg:text-xs">
+        <label className="flex h-11 items-center gap-2.5 px-2 text-sm text-toolbar-foreground lg:h-8 lg:text-xs">
           Opening
           <input
             type="range"
@@ -830,31 +842,61 @@ function PreviewControls({
             aria-label="Opening"
             onChange={(event) => onOpeningChange(event.currentTarget.valueAsNumber)}
           />
-          <span className="w-9 text-right font-semibold tabular-nums text-primary-foreground">
+          <span className="w-9 text-right font-semibold tabular-nums text-toolbar-foreground">
             {Math.round(opening)}%
           </span>
         </label>
         <PillDivider />
-        <label className="flex h-11 cursor-pointer items-center gap-2 px-2 text-sm font-medium text-primary-foreground lg:h-8 lg:text-xs">
-          <input
-            type="checkbox"
+        <label
+          htmlFor={animateId}
+          className="flex h-11 cursor-pointer items-center gap-2 px-2 text-sm font-medium text-toolbar-foreground lg:h-8 lg:text-xs"
+        >
+          <Checkbox
+            id={animateId}
             checked={animateTurns}
-            className="size-4 cursor-pointer accent-mark"
-            onChange={(event) => onAnimateTurnsChange(event.currentTarget.checked)}
+            className="size-6 border-toolbar-foreground data-checked:border-mark data-checked:bg-mark data-checked:text-mark-foreground"
+            onCheckedChange={onAnimateTurnsChange}
           />
           Animate turns
         </label>
       </fieldset>
     </>
   )
+  if (desktop) return controls
+
+  return (
+    <div className="preview-pill-group preview-tools">
+      <Popover>
+        <PopoverTrigger render={<PillButton className="px-3" />}>
+          <SlidersHorizontal aria-hidden="true" />
+          Preview tools
+        </PopoverTrigger>
+        <PopoverContent
+          side="top"
+          align="start"
+          className="preview-tools-panel max-h-(--available-height) overflow-auto bg-toolbar text-toolbar-foreground"
+        >
+          <div className="flex items-center justify-between pl-2">
+            <PopoverTitle>Preview tools</PopoverTitle>
+            <PopoverClose render={<PillButton aria-label="Close preview tools" />}>
+              <X aria-hidden="true" />
+            </PopoverClose>
+          </div>
+          {controls}
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
 }
 
-function PreviewStatusMessage({ status }: { status: "unsupported" | "context-lost" }) {
+function PreviewStatusMessage({ status }: { status: RendererStatus }) {
   return (
-    <p className="relative z-10 m-auto max-w-56 text-center text-xs text-mat-ink" role="status">
-      {status === "unsupported"
-        ? "Physical Design Preview requires WebGL 2. Use the 2D preview instead."
-        : "Physical Design Preview lost its graphics context. Switch to 2D preview and try again."}
+    <p
+      className="relative z-10 m-auto max-w-56 text-center text-xs text-mat-ink"
+      aria-live="polite"
+    >
+      {status === "unsupported" && "Physical preview requires WebGL 2. Select Page or Spread."}
+      {status === "context-lost" && "Fold lost the graphics connection. Select Page and try again."}
     </p>
   )
 }
@@ -877,15 +919,22 @@ function usePhysicalPreviewRenderer(
     }
 
     const renderer = new THREE.WebGLRenderer({ antialias: true })
-    renderer.domElement.className = "absolute inset-0 h-full w-full"
+    renderer.domElement.className =
+      "absolute inset-0 h-full w-full focus-visible:-outline-offset-3 focus-visible:outline-2 focus-visible:outline-toolbar-foreground"
     renderer.domElement.tabIndex = 0
-    renderer.domElement.setAttribute("aria-label", "Physical Design Preview")
-    renderer.domElement.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Home End")
+    renderer.domElement.setAttribute(
+      "aria-label",
+      "Physical preview. Use the left and right arrows to turn pages. Use the up and down arrows to tilt.",
+    )
+    renderer.domElement.setAttribute(
+      "aria-keyshortcuts",
+      "ArrowLeft ArrowRight ArrowUp ArrowDown Home End",
+    )
     renderer.outputColorSpace = THREE.SRGBColorSpace
-    viewport.append(renderer.domElement)
+    viewport.prepend(renderer.domElement)
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color("#263e39")
+    scene.background = new THREE.Color(getComputedStyle(viewport).backgroundColor)
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100)
     camera.position.set(0, 0.15, 6.4)
     camera.lookAt(0, 0, 0)
@@ -947,8 +996,9 @@ function usePhysicalPreviewRenderer(
       controls.update()
       invalidate()
     }
-    const rotateCamera = (angle: number) => {
-      controls.rotateLeft(angle)
+    const rotateCamera = (angle: number, vertical = false) => {
+      if (vertical) controls.rotateUp(angle)
+      else controls.rotateLeft(angle)
       controls.update()
     }
     const zoomCamera = (inward: boolean) => {
@@ -1038,7 +1088,7 @@ function usePhysicalPreviewRenderer(
       invalidate()
     }
     const resize = () => {
-      const { width, height } = viewport.getBoundingClientRect()
+      const { width, height } = renderer.domElement.getBoundingClientRect()
       if (!width || !height) return
       renderer.setPixelRatio(window.devicePixelRatio)
       renderer.setSize(width, height, false)
@@ -1072,7 +1122,7 @@ function usePhysicalPreviewRenderer(
     }
     renderer.domElement.addEventListener("webglcontextlost", onContextLost)
     renderer.domElement.addEventListener("webglcontextrestored", onContextRestored)
-    resizeObserver.observe(viewport)
+    resizeObserver.observe(renderer.domElement)
     resize()
 
     return () => {
@@ -1110,30 +1160,18 @@ function refitRangeFor(
 
 /** Shown at the top, so the toolbar pill does not cover it. */
 function ArtworkLoadAlert({ failed }: { failed: boolean }) {
-  if (!failed) return null
   return (
-    <p
-      role="alert"
-      className="absolute top-16 right-3 left-3 z-10 rounded-md bg-card p-3 text-xs text-destructive shadow-float lg:top-3"
-    >
-      Some artwork could not be loaded in the Physical Design Preview.
-    </p>
+    <div aria-live="polite" className="absolute top-16 right-3 left-3 z-10 lg:top-3">
+      {failed && (
+        <Alert role="group" variant="destructive" className="text-xs shadow-float">
+          Fold could not load some artwork. Select Page to check the images.
+        </Alert>
+      )}
+    </div>
   )
 }
 
 const constructionLabels = { "page-block": "Page Block", "leaf-stack": "Leaf Stack" } as const
-
-/** The page a plain key press on the canvas moves to, if any. */
-function canvasKeyPage(
-  event: KeyboardEvent<HTMLElement>,
-  model: Parameters<typeof pageFromKey>[1],
-  currentPage: number,
-  totalPages: number,
-) {
-  if (!(event.target instanceof HTMLCanvasElement)) return undefined
-  if (event.altKey || event.ctrlKey || event.metaKey) return undefined
-  return pageFromKey(event.key, model, currentPage, totalPages)
-}
 
 /** The Ink pill: pager, then the preview controls once WebGL is ready, then extra controls. */
 function PhysicalToolbar({
@@ -1213,7 +1251,15 @@ export function PhysicalDesignPreview({
   turnOpeningDegreesRef.current = turnOpeningDegrees
 
   function handlePreviewKeyDown(event: KeyboardEvent<HTMLElement>) {
-    const page = canvasKeyPage(event, model, currentPage, document.totalPages)
+    if (!(event.target instanceof HTMLCanvasElement)) return
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault()
+      const tilt = event.key === "ArrowUp" ? CAMERA_ROTATION_STEP : -CAMERA_ROTATION_STEP
+      rendererStateRef.current?.rotateCamera(tilt, true)
+      return
+    }
+    const page = pageFromKey(event.key, model, currentPage, document.totalPages)
     if (page === undefined) return
     event.preventDefault()
     onCurrentPageChange(page)
@@ -1276,7 +1322,7 @@ export function PhysicalDesignPreview({
       className="preview-stage relative flex min-h-0 flex-1 overflow-hidden bg-mat-deep"
       onKeyDown={handlePreviewKeyDown}
     >
-      {status !== "ready" && <PreviewStatusMessage status={status} />}
+      <PreviewStatusMessage status={status} />
       <PhysicalToolbar
         pager={pager}
         extraControls={extraControls}

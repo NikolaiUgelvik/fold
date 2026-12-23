@@ -8,18 +8,20 @@ import {
   Plus,
   Trash2,
 } from "lucide-react"
-import { type ReactNode, useSyncExternalStore } from "react"
+import type { ReactNode } from "react"
 
 import {
   CheckboxField,
-  Field,
-  HelpTip,
   NumberField,
   NumberInput,
+  PropertyField,
   SelectControl,
 } from "@/components/form-controls"
 import { Button } from "@/components/ui/button"
+import { FieldLegend, FieldSet } from "@/components/ui/field"
+import { Separator } from "@/components/ui/separator"
 import { TabBar, TabBarTrigger, Tabs, TabsContent } from "@/components/ui/tabs"
+import { useDesktop } from "@/components/use-desktop"
 import { type Binding, isFoldedBinding } from "@/lib/imposition"
 import type { NotebookDocument } from "@/lib/notebook-document"
 import { getPageLayout } from "@/lib/page-layout"
@@ -30,11 +32,12 @@ import {
   type HoleGroup,
   type PunchHolePlacement,
 } from "@/lib/punch-holes"
-import type { Settings, SettingsUpdate } from "@/lib/settings"
+import { initialSettings, type Settings, type SettingsUpdate } from "@/lib/settings"
 import { tropheeColors } from "@/lib/trophee-colors"
 import { cn } from "@/lib/utils"
 
 export type BookSetupProps = {
+  onClose?: () => void
   settings: Settings
   document: NotebookDocument
   onSettingsChange: SettingsUpdate
@@ -42,21 +45,6 @@ export type BookSetupProps = {
 }
 
 const hintClassName = "text-xs leading-4 text-muted-foreground"
-
-const desktopQuery = "(min-width: 64rem)"
-function subscribeDesktop(onChange: () => void) {
-  const query = window.matchMedia(desktopQuery)
-  query.addEventListener("change", onChange)
-  return () => query.removeEventListener("change", onChange)
-}
-/** True from 64rem: the sections are a vertical list there, and a segmented control below. */
-function useDesktop() {
-  return useSyncExternalStore(
-    subscribeDesktop,
-    () => window.matchMedia(desktopQuery).matches,
-    () => false,
-  )
-}
 
 function moveItem<T>(items: T[], from: number, to: number) {
   const moved = [...items]
@@ -94,7 +82,7 @@ function ReorderControls({
         disabled={index === 0}
         onClick={onMoveUp}
       >
-        <ArrowUp />
+        <ArrowUp aria-hidden="true" />
       </Button>
       <Button
         type="button"
@@ -105,7 +93,7 @@ function ReorderControls({
         disabled={index === count - 1}
         onClick={onMoveDown}
       >
-        <ArrowDown />
+        <ArrowDown aria-hidden="true" />
       </Button>
       <Button
         type="button"
@@ -115,14 +103,10 @@ function ReorderControls({
         title={removeLabel}
         onClick={onRemove}
       >
-        <Trash2 />
+        <Trash2 aria-hidden="true" />
       </Button>
     </div>
   )
-}
-
-function Divider() {
-  return <hr className="my-1 border-border" />
 }
 
 function paperName(id: (typeof paperSizes)[number]["id"]) {
@@ -141,7 +125,10 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
     : settings.yotsumeTwoUp
       ? "cuts to"
       : "full-size"
-  const previewColors = [{ name: "White (default)", hex: "#fffef9" }, ...tropheeColors]
+  const previewColors = [
+    { name: "White (default)", hex: initialSettings.previewPaperColor },
+    ...tropheeColors,
+  ]
   return (
     <TabsContent value="paper" className="mt-0 grid content-start gap-2.5">
       <div className="flex items-center justify-between gap-3">
@@ -166,23 +153,17 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
               ? paperSize.pageName
               : paperSize.sheetName
           return (
-            <button
+            <Button
+              variant="outline"
               type="button"
               key={paperSize.id}
               aria-pressed={selected}
-              className={cn(
-                "flex h-11 min-w-0 items-center gap-2 rounded-md border px-2.5 text-left text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background lg:h-10",
-                selected
-                  ? "border-foreground bg-accent"
-                  : "border-border bg-card hover:border-border-strong",
-              )}
+              className="min-w-0 h-auto min-h-11 justify-start gap-2 px-2.5 py-1 text-left text-xs font-normal lg:h-auto lg:min-h-10"
               onClick={() => onSettingsChange("paper", paperSize.id)}
             >
-              <strong className="w-13 shrink-0 truncate font-semibold">
-                {paperName(paperSize.id)}
-              </strong>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                {formatMillimeters(sheetSize.width)} × {formatMillimeters(sheetSize.height)} mm
+              <strong className="w-10 shrink-0 font-semibold">{paperName(paperSize.id)}</strong>
+              <span className="min-w-0 flex-1 whitespace-normal text-muted-foreground">
+                {formatMillimeters(sheetSize.width)} × {formatMillimeters(sheetSize.height)}&nbsp;mm
               </span>
               <span
                 className={cn(
@@ -194,7 +175,7 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
                 {result}
               </span>
               {selected && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
-            </button>
+            </Button>
           )
         })}
       </div>
@@ -206,7 +187,7 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
           description="Each full printer sheet makes two folded sheets. For example, cut A4 into two A5 halves, then fold each half for A6 pages."
         />
       )}
-      <Divider />
+      <Separator className="my-1" />
       <div className="flex min-h-11 items-center gap-2 lg:min-h-8">
         <span className="w-26 shrink-0 text-xs text-muted-foreground lg:w-(--field-label-width)">
           Finished page
@@ -215,14 +196,14 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
           {pageName}, {formatMillimeters(pageSize.width)} × {formatMillimeters(pageSize.height)} mm
         </span>
       </div>
-      <Field
+      <PropertyField
         label="Preview paper color"
         htmlFor="preview-paper-color"
         hint="Paper color shows in the preview only. PDF pages stay white."
       >
         <div className="relative" title="Clairefontaine Trophée screen swatches">
           <span
-            className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 rounded-sm border border-black/15"
+            className="pointer-events-none absolute top-1/2 left-2 z-10 size-4 -translate-y-1/2 rounded-sm border border-input"
             style={{ backgroundColor: settings.previewPaperColor }}
             aria-hidden="true"
           />
@@ -235,12 +216,11 @@ function PaperTab({ settings, document, onSettingsChange }: BookSetupProps) {
             options={Object.fromEntries(previewColors.map((color) => [color.hex, color.name]))}
           />
         </div>
-      </Field>
+      </PropertyField>
       <CheckboxField
         checked={settings.pageDivider}
         onChange={(checked) => onSettingsChange("pageDivider", checked)}
         title={cutFold ? "Vertical fold line" : "Print a divider line on the fold"}
-        descriptionDisplay="help"
         description={
           cutFold
             ? "A thin vertical fold line on each half. The dashed horizontal cutting line is always printed."
@@ -325,9 +305,10 @@ function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
   const cutFold = document.pageLayout.layout === "four-up"
   return (
     <TabsContent value="binding" className="mt-0 flex flex-col gap-2.5">
-      <Field label="Binding" htmlFor="binding">
+      <PropertyField label="Binding" htmlFor="binding">
         <SelectControl
           id="binding"
+          ariaDescribedBy="binding-hint"
           value={settings.binding}
           onChange={(value) => onSettingsChange("binding", value as Binding)}
           options={{
@@ -336,25 +317,25 @@ function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
             yotsume: "Japanese stab / yotsume toji",
           }}
         />
-      </Field>
+      </PropertyField>
       {yotsume && (
         <>
-          <Field label="Binding edge" htmlFor="binding-edge">
+          <PropertyField label="Binding edge" htmlFor="binding-edge">
             <SelectControl
               id="binding-edge"
               value={settings.bindingEdge}
               onChange={(value) => onSettingsChange("bindingEdge", value as BindingEdge)}
               options={{ left: "Left", right: "Right" }}
             />
-          </Field>
-          <Field label="Page orientation" htmlFor="page-orientation">
+          </PropertyField>
+          <PropertyField label="Page orientation" htmlFor="page-orientation">
             <SelectControl
               id="page-orientation"
               value={settings.yotsumeOrientation}
               onChange={(value) => onSettingsChange("yotsumeOrientation", value as Orientation)}
               options={{ portrait: "Portrait", landscape: "Landscape" }}
             />
-          </Field>
+          </PropertyField>
           <CheckboxField
             checked={settings.yotsumeTwoUp}
             onChange={(checked) => onSettingsChange("yotsumeTwoUp", checked)}
@@ -380,17 +361,17 @@ function BindingTab({ settings, document, onSettingsChange }: BookSetupProps) {
         max={32}
         onChange={(value) => onSettingsChange("sheets", value)}
       />
-      <div className="flex items-start gap-1.5">
-        <p className={hintClassName}>
+      <div className="grid gap-1.5">
+        <p id="binding-hint" className={hintClassName}>
           {bindingHint(settings)}
           {cutFold &&
             ` Each signature contains ${settings.sheets * 2} folded sheets, using the equivalent of ${settings.sheets} printer sheets.`}
         </p>
         {cutFold && (
-          <HelpTip
-            className="mt-0.5"
-            text={`Cut the ordered printer stack, place the upper pile on the lower pile, then split into groups of ${settings.sheets * 2} halves. Fold and nest each group in order.`}
-          />
+          <p className={hintClassName}>
+            Cut the stack. Put the top half on the bottom half. Make groups of {settings.sheets * 2}{" "}
+            sheets. Fold each group in order.
+          </p>
         )}
       </div>
       {!yotsume && <SignatureDiagram settings={settings} document={document} />}
@@ -466,7 +447,7 @@ function GuideStrip({ settings, document }: Pick<BookSetupProps, "settings" | "d
 function AddGroupButton({ onClick, label }: { onClick: () => void; label?: string }) {
   return (
     <Button type="button" variant="sunk" size="xs" aria-label={label} onClick={onClick}>
-      <Plus /> Add group
+      <Plus aria-hidden="true" /> Add group
     </Button>
   )
 }
@@ -513,11 +494,10 @@ function HolesTab({
   }
   return (
     <TabsContent value="holes" className="mt-0 grid content-start gap-2.5">
-      <Field
+      <PropertyField
         label="Punch indicators"
         htmlFor="punch-indicators"
         hint="A separate guide is appended after the notebook without changing its pagination."
-        hintDisplay="help"
       >
         <SelectControl
           id="punch-indicators"
@@ -532,14 +512,15 @@ function HolesTab({
             none: "None",
           }}
         />
-      </Field>
-      <fieldset
+      </PropertyField>
+      <FieldSet
         className={cn(
           "grid min-w-0 gap-2.5",
           settings.punchHolePlacement === "none" && "opacity-45",
         )}
         disabled={settings.punchHolePlacement === "none"}
       >
+        <FieldLegend className="sr-only">Punch hole pattern</FieldLegend>
         <NumberField
           label="End inset"
           unit="mm"
@@ -558,12 +539,12 @@ function HolesTab({
           step={0.5}
           onChange={(value) => onSettingsChange("punchHoleDiameter", value)}
         />
-        <Divider />
+        <Separator className="my-1" />
         <div className="flex min-h-8 items-center gap-2">
           <span className="text-xs font-semibold">
             {yotsume ? "Horizontal sets" : "Pattern groups"}
           </span>
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          <span className="min-w-0 flex-1 text-xs text-muted-foreground">
             {yotsume ? "" : "Center fold, "}
             {totalHoles} holes
           </span>
@@ -622,11 +603,11 @@ function HolesTab({
               const where = yotsume ? ` in set ${setIndex + 1}` : ""
               return (
                 <div
-                  className="flex flex-wrap items-center gap-1.5 lg:flex-nowrap"
+                  className="grid grid-cols-2 items-start gap-1.5 lg:flex"
                   key={group.id}
                   data-slot="hole-group"
                 >
-                  <span className="w-full text-xs text-muted-foreground lg:w-[70px] lg:shrink-0">
+                  <span className="col-span-full w-full text-xs text-muted-foreground lg:w-18 lg:shrink-0 lg:py-2">
                     {name}
                   </span>
                   <NumberInput
@@ -675,7 +656,7 @@ function HolesTab({
               )
             })}
             {yotsume && (
-              <div className="flex justify-end">
+              <div className="flex">
                 <AddGroupButton
                   label={`Add group to set ${setIndex + 1}`}
                   onClick={() => addGroup(setIndex)}
@@ -699,11 +680,11 @@ function HolesTab({
               ])
             }
           >
-            <Plus /> Add horizontal set
+            <Plus aria-hidden="true" /> Add horizontal set
           </Button>
         )}
         <GuideStrip settings={settings} document={document} />
-      </fieldset>
+      </FieldSet>
       <p className={hintClassName}>
         Weights divide the area between the end insets. Add a zero-hole group as a spacer, for
         example 3 / 0 / 3 holes.
@@ -721,24 +702,15 @@ const sections = [
   { value: "holes", label: "Holes", icon: CircleDot },
 ] as const
 
-const setupNote =
-  "Changing paper recalculates printing without changing page styles. Reducing page count hides pages beyond the new end; increase it again to restore them."
-
-/** Closes the enclosing WorkspaceDialog through its cancel handler, the same path as Escape. */
-function closeEnclosingDialog(element: HTMLElement) {
-  element.closest("dialog")?.dispatchEvent(new Event("cancel", { cancelable: true }))
-}
-
 export function BookSetup(props: BookSetupProps): ReactNode {
   const { sides, totalPages, guideSides } = props.document
   const desktop = useDesktop()
   return (
     <div data-slot="book-setup" className="book-setup flex min-h-full flex-col bg-background">
-      <div className="flex items-center gap-1.5 px-4 pt-3 pb-2 lg:hidden">
-        <h3 className="text-base leading-5 font-semibold">Notebook setup</h3>
-        <HelpTip
-          text={`Choose your binding and paper. Page styles and content are kept. ${setupNote}`}
-        />
+      <div className="px-4 pt-3 pb-2 lg:hidden">
+        <h2 tabIndex={-1} className="text-base leading-5 font-semibold">
+          Notebook setup
+        </h2>
       </div>
 
       <Tabs
@@ -765,6 +737,9 @@ export function BookSetup(props: BookSetupProps): ReactNode {
         </div>
 
         <div className="flex min-w-0 flex-col px-4 pt-2 pb-4 lg:p-5">
+          <p className="mb-3 text-xs leading-4 text-muted-foreground">
+            To restore hidden pages, increase the page count.
+          </p>
           <BindingTab {...props} />
           <PaperTab {...props} />
           <HolesTab {...props} />
@@ -773,8 +748,13 @@ export function BookSetup(props: BookSetupProps): ReactNode {
 
       <div
         data-slot="setup-totals"
-        className="sticky bottom-0 z-10 flex min-h-12 flex-wrap items-center gap-x-5 gap-y-2 border-t bg-background px-4 py-2 lg:min-h-14 lg:px-5"
+        className="lg:sticky bottom-0 z-10 flex min-h-12 flex-wrap items-center gap-x-5 gap-y-2 border-t bg-background px-4 py-2 lg:min-h-14 lg:px-5"
       >
+        {props.onClose && (
+          <Button type="button" data-slot="setup-done" className="px-5" onClick={props.onClose}>
+            Close setup
+          </Button>
+        )}
         <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs" aria-live="polite">
           {(
             [
@@ -784,20 +764,11 @@ export function BookSetup(props: BookSetupProps): ReactNode {
             ] as const
           ).map(([value, label]) => (
             <span key={label} className="whitespace-nowrap">
-              <strong className="mr-1.5 text-[13px] font-semibold">{value}</strong>
+              <strong className="mr-1.5 text-sm font-semibold">{value}</strong>
               <span className="text-muted-foreground">{label}</span>
             </span>
           ))}
         </div>
-        <HelpTip text={setupNote} className="hidden lg:inline-flex" />
-        <Button
-          type="button"
-          data-slot="setup-done"
-          className="ml-auto hidden px-5 [dialog_&]:inline-flex"
-          onClick={(event) => closeEnclosingDialog(event.currentTarget)}
-        >
-          Done
-        </Button>
       </div>
     </div>
   )
