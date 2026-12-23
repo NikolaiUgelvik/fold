@@ -97,7 +97,7 @@
   background: var(--surface);
   padding-bottom: env(safe-area-inset-bottom);
 }
-.mobile-workspace-nav button {
+.mobile-workspace-button {
   display: flex;
   height: 60px;
   flex-direction: column;
@@ -108,25 +108,25 @@
   font-weight: 500;
   line-height: 16px;
 }
-.mobile-workspace-nav button::before {
+.mobile-workspace-button::before {
   content: "";
   width: 40px;
   height: 3px;
   margin-bottom: 5px;
   border-radius: 2px;
 }
-.mobile-workspace-nav button svg {
+.mobile-workspace-button svg {
   width: 20px;
   height: 20px;
 }
-.mobile-workspace-nav button[aria-pressed="true"] {
+.mobile-workspace-button[aria-pressed="true"] {
   color: var(--ink);
   font-weight: 600;
 }
-.mobile-workspace-nav button[aria-pressed="true"]::before {
+.mobile-workspace-button[aria-pressed="true"]::before {
   background: var(--mark);
 }
-.mobile-workspace-nav button:focus-visible {
+.mobile-workspace-button:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: -2px;
 }

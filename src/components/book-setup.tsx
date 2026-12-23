@@ -716,7 +716,7 @@ export function BookSetup(props: BookSetupProps): ReactNode {
       <Tabs
         defaultValue="binding"
         orientation={desktop ? "vertical" : "horizontal"}
-        className="flex-1 gap-0 lg:grid lg:min-h-124 lg:grid-cols-[168px_minmax(0,1fr)]"
+        className="flex-1 gap-0 lg:grid lg:min-h-124 lg:grid-cols-setup"
       >
         <div className="px-4 pb-1 lg:bg-muted lg:p-2">
           <TabBar

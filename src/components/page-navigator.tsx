@@ -91,7 +91,7 @@ function PageRangeSelection({
         </fieldset>
       </div>
       <form
-        className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1"
+        className="grid min-w-0 grid-cols-page-range items-center gap-x-1"
         noValidate
         onSubmit={(event) => {
           event.preventDefault()

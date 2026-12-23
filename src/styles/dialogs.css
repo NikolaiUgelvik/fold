@@ -1,3 +1,20 @@
+@utility max-w-dialog {
+  max-width: calc(100% - 2rem);
+}
+
+@utility alert-dialog-size {
+  width: calc(100% - 1.5rem);
+  max-height: 92svh;
+}
+
+@utility grid-cols-alert {
+  grid-template-columns: auto 1fr;
+}
+
+@utility grid-cols-print {
+  grid-template-columns: 26.25rem minmax(0, 1fr);
+}
+
 /* The header and action bar stay visible as the dialog scrolls. */
 .workspace-dialog {
   width: min(var(--dialog-width, 38.75rem), calc(100vw - 1.5rem));
@@ -8,10 +25,10 @@
   scroll-padding-block: 4rem 4.5rem;
   box-shadow: var(--shadow-dialog);
 }
-.workspace-dialog:has(> [data-slot="book-setup"]) {
+.workspace-dialog:has(.book-setup) {
   --dialog-width: 47.5rem;
 }
-.workspace-dialog:has(> [data-slot="projects"]) {
+.workspace-dialog:has(.projects-panel) {
   --dialog-width: 32.5rem;
 }
 .workspace-dialog.print-dialog {

@@ -238,10 +238,7 @@ export function PrintPreparation({
   const { paper, layout } = document.pageLayout
   const cutFold = layout === "four-up"
   return (
-    <div
-      data-slot="print-preparation"
-      className="grid grid-cols-1 lg:min-h-137 lg:grid-cols-[26.25rem_minmax(0,1fr)]"
-    >
+    <div data-slot="print-preparation" className="grid grid-cols-1 lg:min-h-137 lg:grid-cols-print">
       <fieldset className="flex min-w-0 flex-col gap-4 p-4 sm:p-5">
         <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-card p-3.5">
           <SummaryItem term="Paper sheet">

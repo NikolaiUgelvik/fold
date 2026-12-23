@@ -141,13 +141,16 @@
   }
 }
 
-:is(.preview-pill, .preview-tools-panel) :focus-visible {
-  outline: 2px solid var(--toolbar-foreground);
+.preview-pill :focus-visible,
+.preview-tools-panel :focus-visible {
+  outline: 2px solid var(--preview-focus, var(--toolbar-foreground));
   outline-offset: -2px;
 }
-:is(.preview-pill, .preview-tools-panel)
-  :is([data-slot="alert"], [data-slot="alert"] *, select):focus-visible {
-  outline-color: var(--ring);
+.preview-pill [data-slot="alert"],
+.preview-tools-panel [data-slot="alert"],
+.preview-pill select,
+.preview-tools-panel select {
+  --preview-focus: var(--ring);
 }
 
 @media (min-width: 64rem) {

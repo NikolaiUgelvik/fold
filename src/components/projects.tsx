@@ -27,8 +27,7 @@ const formatSavedAt = (savedAt: number) => {
 }
 
 type PendingAction =
-  | { kind: "delete"; name: string; error?: string }
-  | { kind: "open"; workspace: Workspace }
+  { kind: "delete"; name: string; error?: string } | { kind: "open"; workspace: Workspace }
 type Status = { text: string; error: boolean }
 
 function readCopies() {

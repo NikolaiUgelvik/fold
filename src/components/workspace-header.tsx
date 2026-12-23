@@ -64,7 +64,7 @@ export function WorkspaceHeader({
   onPrint: () => void
 }) {
   return (
-    <header className="workspace-header flex h-13 shrink-0 items-center gap-1 border-b bg-background px-2 text-foreground sm:px-3 lg:grid lg:h-12 lg:grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] lg:gap-3">
+    <header className="workspace-header flex h-13 shrink-0 items-center gap-1 border-b bg-background px-2 text-foreground sm:px-3 lg:grid lg:h-12 lg:grid-cols-workspace-header lg:gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
         <div className="flex shrink-0 items-center lg:pl-1">
           <FoldMark />

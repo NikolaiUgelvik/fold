@@ -1,0 +1,45 @@
+{
+  "kind": "dupes",
+  "clone_groups": [
+    "src/index.css:35-47|src/index.css:74-86|src/index.css:87-99",
+    "src/lib/trophee-colors.ts:23-42|src/lib/trophee-colors.ts:3-22",
+    "src/index.css:74-88|src/index.css:89-103",
+    "src/lib/font-loading.ts:3-16|src/lib/trophee-colors.ts:2-15",
+    "src/lib/font-loading.ts:4-17|src/lib/trophee-colors.ts:31-44",
+    "src/App.tsx:3-22|src/components/page-navigator.tsx:4-25",
+    "src/App.tsx:18-28|src/components/page-navigator.tsx:13-26",
+    "src/App.tsx:1-18|src/components/page-properties.tsx:13-30",
+    "src/components/artwork-import.tsx:2-16|src/components/physical-design-preview.tsx:18-33",
+    "src/components/page-navigator.tsx:275-287|src/components/workspace-header.tsx:36-46",
+    "src/lib/physical-preview.ts:109-113|src/lib/physical-preview.ts:189-193",
+    "src/components/ui/dialog.tsx:4-18|src/components/ui/popover.tsx:1-15"
+  ],
+  "clone_fingerprints": [
+    "dup:754957a1:3",
+    "dup:2e2df551:2",
+    "dup:ebad38dd:2",
+    "dup:98b5f550:2",
+    "dup:039d07b3:2",
+    "dup:8accf667:2",
+    "dup:41c5cda0:2",
+    "dup:598cddcb:2",
+    "dup:c4147543:2",
+    "dup:3141537b:2",
+    "dup:b8028b9a:2",
+    "dup:ca5ecf85:2"
+  ],
+  "normalized_clone_fingerprints": [
+    "dup:7810782f:3",
+    "dup:6b3baad4:2",
+    "dup:0ea69364:2",
+    "dup:3f743bfe:2",
+    "dup:ff6c1922:2",
+    "dup:47eb5d22:2",
+    "dup:7667e5ce:2",
+    "dup:6612cffa:2",
+    "dup:0eddd281:2",
+    "dup:3fe65dc3:2",
+    "dup:35599b60:2",
+    "dup:9ef69cb0:2"
+  ]
+}

@@ -26,6 +26,9 @@ npm run fallow
 npm run build
 ```
 
+The duplication check compares the code with the groups recorded in
+`.fallow-dupes.json` at commit `3026ab0`. New groups fail the check.
+
 Use `npm run preview` to serve the static export from `dist/`.
 The Docker build exports the same files. No Next.js server is required.
 

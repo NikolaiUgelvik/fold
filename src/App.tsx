@@ -116,6 +116,7 @@ function MobileNavigation({
         <button
           key={value}
           type="button"
+          className="mobile-workspace-button"
           aria-pressed={active === value}
           onClick={() => onChange(value)}
         >

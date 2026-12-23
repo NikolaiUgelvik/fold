@@ -1,7 +1,6 @@
 import type { NextConfig } from "next"
 import { PHASE_PRODUCTION_BUILD } from "next/constants"
 
-// fallow-ignore-next-line unused-export -- Next.js loads this configuration by convention.
 export default function config(phase: string): NextConfig {
   return {
     output: "export",

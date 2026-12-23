@@ -2,11 +2,7 @@ import type { SignatureSide } from "./imposition.ts"
 
 export type BindingEdge = "left" | "right"
 export type PunchHolePlacement =
-  | "none"
-  | "every"
-  | "signature-front"
-  | "signature-back"
-  | "separate"
+  "none" | "every" | "signature-front" | "signature-back" | "separate"
 export interface HoleGroup {
   holes: number
   weight: number
