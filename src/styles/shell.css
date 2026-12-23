@@ -84,7 +84,7 @@
   background: var(--line-strong);
 }
 .mobile-sheet-handle:focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 
@@ -94,7 +94,7 @@
   flex-shrink: 0;
   grid-template-columns: repeat(3, 1fr);
   border-top: 1px solid var(--line);
-  background: var(--surface);
+  background: var(--bar);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .mobile-workspace-button {
@@ -120,14 +120,14 @@
   height: 20px;
 }
 .mobile-workspace-button[aria-pressed="true"] {
-  color: var(--ink);
+  color: var(--primary);
   font-weight: 600;
 }
 .mobile-workspace-button[aria-pressed="true"]::before {
   background: var(--mark);
 }
 .mobile-workspace-button:focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
 

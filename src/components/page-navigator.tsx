@@ -319,7 +319,7 @@ const PageThumbnail = memo(function PageThumbnail({
             logicalPage={page}
             paperColor={settings.previewPaperColor}
             showPunchHoles={document.punchHolePages.has(page)}
-            className="block h-full w-full rounded-xs"
+            className={cn("block h-full w-full rounded-xs", !selected && "dark:opacity-57")}
           />
           <span className="page-thumb-frame pointer-events-none absolute inset-0 rounded-xs" />
           {overrideCount > 0 && <ChangedMarker className="absolute right-1 bottom-1" />}
@@ -853,7 +853,7 @@ export function PageNavigator(props: PageNavigatorProps) {
         onSelectPage={onSelectPage}
         onSelectGroup={onSelectGroup}
       />
-      <div className="page-navigator-footer shrink-0 space-y-1 border-t px-4 py-2 text-xs text-muted-foreground max-lg:sr-only">
+      <div className="page-navigator-footer shrink-0 space-y-1 border-t bg-bar px-4 py-2 text-xs text-muted-foreground max-lg:sr-only">
         <p className="page-selection-status truncate" aria-live="polite">
           {editingDefaults
             ? "Editing notebook defaults"

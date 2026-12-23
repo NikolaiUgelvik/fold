@@ -55,7 +55,7 @@
 
 /* Footer: changed-marker legend and Reset all. */
 .inspector-footer {
-  @apply flex min-h-11 shrink-0 items-center gap-1.5 border-t border-border bg-background px-4 text-xs leading-4 text-muted-foreground lg:min-h-8;
+  @apply flex min-h-11 shrink-0 items-center gap-1.5 border-t border-border bg-bar px-4 text-xs leading-4 text-muted-foreground lg:min-h-8;
 }
 /* Below 64rem the sheet is short: hide the footer while there is nothing to reset. */
 .inspector-footer[data-idle="true"] {

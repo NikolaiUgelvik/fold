@@ -10,12 +10,12 @@ import { cn } from "@/lib/utils"
 const segmentedTrackClassName =
   "inline-flex h-12 w-full items-stretch gap-0.5 rounded-lg bg-muted p-0.5 text-muted-foreground lg:h-8"
 
-/** Segment item: the active item is Field with a soft shadow and weight 600. */
+/** Segment item: the active item has a visible border, a soft shadow and weight 600. */
 const segmentedItemClassName =
   "inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-3.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-35 lg:text-xs [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 const segmentedItemActiveClassName =
-  "border-input bg-card font-semibold text-foreground shadow-segment"
+  "border-segment-border bg-segment font-semibold text-foreground shadow-segment"
 
 function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
   return (
@@ -46,7 +46,7 @@ function TabBarTrigger({ className, ...props }: React.ComponentProps<typeof Tabs
       data-slot="tabs-trigger"
       className={cn(
         segmentedItemClassName,
-        "data-active:border-input data-active:bg-card data-active:font-semibold data-active:text-foreground data-active:shadow-segment",
+        "data-active:border-segment-border data-active:bg-segment data-active:font-semibold data-active:text-foreground data-active:shadow-segment",
         className,
       )}
       {...props}
@@ -121,13 +121,7 @@ function SegmentedControl<Value extends string>({
             disabled={disabled || option.disabled}
             className={cn(
               segmentedItemClassName,
-              tone === "dark" &&
-                "focus-visible:ring-toolbar-foreground focus-visible:ring-offset-0",
-              tone === "dark" && !active && "text-toolbar-foreground hover:text-toolbar-foreground",
               active && segmentedItemActiveClassName,
-              active &&
-                tone === "dark" &&
-                "border-toolbar-foreground bg-toolbar-foreground text-toolbar hover:text-toolbar",
               itemClassName,
             )}
           >

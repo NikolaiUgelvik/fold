@@ -1,5 +1,20 @@
 /* Preview canvas: mat, rulers, floating toolbars, page shadows. */
 
+/* In light mode the mobile view switch still sits on a dark toolbar. */
+@media (prefers-color-scheme: light) {
+  [data-slot="segmented-control"][data-tone="dark"] {
+    --foreground: var(--toolbar-foreground);
+    --muted-foreground: var(--toolbar-foreground);
+    --segment: var(--toolbar-foreground);
+    --segment-border: var(--toolbar-foreground);
+    --ring: var(--toolbar-foreground);
+    --background: var(--toolbar);
+  }
+  [data-slot="segmented-control"][data-tone="dark"] [aria-pressed="true"] {
+    --foreground: var(--toolbar);
+  }
+}
+
 /* Canvas: the mat with a 10 mm grid that starts at the page origin and follows the zoom. */
 .preview-canvas {
   --grid-step: 38px;

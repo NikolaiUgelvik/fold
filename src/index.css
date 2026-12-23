@@ -10,7 +10,9 @@
 /* Fold design tokens: the raw palette, then the semantic names that use it. */
 :root {
   color-scheme: light;
-  --toolbar: #17211e;
+  --brand: #f5c518;
+  --brand-foreground: #17211e;
+  --toolbar: var(--ink);
   --toolbar-foreground: #fff;
   --mark-foreground: var(--toolbar);
   --mat: #2f4b45;
@@ -21,13 +23,18 @@
   --surface: #f4f5f1;
   --field: #ffffff;
   --sunk: #e5e9e2;
-  --ink: #17211e;
+  --ink: var(--brand-foreground);
   --ink-soft: #505d57;
   --line: #d5dad4;
   --line-strong: #707b75;
-  --mark: #f5c518;
+  --mark: var(--brand);
   --mark-soft: #fcf0bb;
   --danger: #b3261e;
+
+  --bar: var(--surface);
+  --raised: var(--sunk);
+  --segment: var(--field);
+  --segment-border: var(--line-strong);
 
   --radius: 0.5rem;
   /* Label column of a row field from 64rem. Dialogs can set a wider value. */
@@ -54,15 +61,30 @@
 @media screen and (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --surface: #17211e;
-    --field: #23312c;
-    --sunk: #30423c;
-    --ink: #f4f5f1;
-    --ink-soft: #c4d1cb;
-    --line: #435750;
-    --line-strong: #97ada3;
-    --mark-soft: #53451a;
-    --danger: #ffa7a0;
+    --surface: #242528;
+    --bar: #1b1c1f;
+    --field: #191a1d;
+    --sunk: #16171a;
+    --raised: #343539;
+    --segment: #252629;
+    --segment-border: #939397;
+    --ink: #f3f3f1;
+    --ink-soft: #babcc2;
+    --line: #3d3f44;
+    --line-strong: #7e8088;
+    --mat: #303236;
+    --mat-line: #383a3e;
+    --mat-deep: #202124;
+    --mat-ink: #cdd0d3;
+    --toolbar: #121315;
+    --toolbar-foreground: #f3f3f2;
+    --mark: #ffd34a;
+    --mark-foreground: #231d0c;
+    --mark-soft: var(--segment);
+    --primary: var(--mark);
+    --primary-foreground: var(--mark-foreground);
+    --ring: #ffdc6c;
+    --danger: #ff9a97;
     --destructive-foreground: var(--toolbar);
   }
 }
@@ -107,6 +129,16 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
+}
+
+/* Fold workspace and preview controls. */
+@theme inline {
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-bar: var(--bar);
+  --color-raised: var(--raised);
+  --color-segment: var(--segment);
+  --color-segment-border: var(--segment-border);
 }
 
 @utility grid-cols-setup {

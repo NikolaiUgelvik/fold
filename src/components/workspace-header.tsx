@@ -13,7 +13,7 @@ function FoldMark() {
     <svg
       viewBox="0 0 22 22"
       aria-hidden="true"
-      className="size-6 shrink-0 rounded-md bg-mark text-mark-foreground lg:size-5.5"
+      className="size-6 shrink-0 rounded-md bg-brand text-brand-foreground lg:size-5.5"
     >
       <path
         d="M6.5 5 H12.5 L15.5 8 V17 H6.5 Z M12.5 5 V8 H15.5"
@@ -64,7 +64,7 @@ export function WorkspaceHeader({
   onPrint: () => void
 }) {
   return (
-    <header className="workspace-header flex h-13 shrink-0 items-center gap-1 border-b bg-background px-2 text-foreground sm:px-3 lg:grid lg:h-12 lg:grid-cols-workspace-header lg:gap-3">
+    <header className="workspace-header flex h-13 shrink-0 items-center gap-1 border-b bg-bar px-2 text-foreground sm:px-3 lg:grid lg:h-12 lg:grid-cols-workspace-header lg:gap-3">
       <div className="flex min-w-0 flex-1 items-center gap-1 sm:gap-3">
         <div className="flex shrink-0 items-center lg:pl-1">
           <FoldMark />
@@ -134,7 +134,7 @@ export function WorkspaceHeader({
           variant="outline"
           aria-label="Open projects"
           aria-haspopup="dialog"
-          className="w-9 sm:w-11 lg:w-auto"
+          className="w-9 sm:w-11 lg:w-auto dark:bg-raised dark:hover:bg-muted"
           onClick={onProjects}
         >
           <FolderOpen className="size-4.5 lg:size-4" aria-hidden="true" />
@@ -142,7 +142,7 @@ export function WorkspaceHeader({
         </Button>
         <Button
           variant="outline"
-          className="hidden max-w-52 lg:inline-flex xl:max-w-60"
+          className="hidden max-w-52 lg:inline-flex xl:max-w-60 dark:bg-raised dark:hover:bg-muted"
           aria-haspopup="dialog"
           aria-label={`Notebook setup: ${notebookSummary}`}
           title={`Notebook setup: ${notebookSummary}`}
